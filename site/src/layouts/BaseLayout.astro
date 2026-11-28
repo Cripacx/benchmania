@@ -15,9 +15,11 @@ interface Props {
   /** Current section for the navigation highlight. */
   section?: string;
   noindex?: boolean;
+  /** Site path of the Markdown version of this page's results, for AI agents (routes.markdown). */
+  markdown?: string;
 }
 
-const { title, description, section, noindex = false } = Astro.props;
+const { title, description, section, noindex = false, markdown } = Astro.props;
 const project = getProject();
 const fullTitle = title ? `${title} · ${project.name}` : `${project.name} · ${project.tagline}`;
 const metaDescription = description ?? project.description;
@@ -43,6 +45,7 @@ const canonical = absoluteUrl(Astro.site, Astro.url.pathname);
     {canonical && <meta property="og:url" content={canonical} />}
     <meta name="twitter:card" content="summary" />
     <link rel="alternate" type="application/json" href={href('data/index.json')} title="Dataset index" />
+    {markdown && <link rel="alternate" type="text/markdown" href={href(markdown)} title="These results as Markdown, for AI agents" />}
     <script is:inline>
       (function () {
         try {

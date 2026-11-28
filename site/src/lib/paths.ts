@@ -59,6 +59,10 @@ export const routes = {
   dataFile: (file: string) => `/data/${enc(file)}`,
   legalNotice: () => '/legal-notice/',
   privacy: () => '/privacy/',
+  /** Entry point for AI agents: what the results are and how to read them. */
+  llms: () => '/llms.txt',
+  /** A run as Markdown for agents: the default run at /<domain>.md, any run at /<domain>/runs/<run>.md. */
+  markdown: (domain: string, scope?: string | null) => (scope ? `${runRoot(domain, scope).slice(0, -1)}.md` : `/${enc(domain)}.md`),
 };
 
 /** Route segments that can never be implementation ids, because pages live there. */

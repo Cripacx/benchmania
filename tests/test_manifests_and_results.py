@@ -400,7 +400,22 @@ def test_publish_builds_dataset(proj, tmp_path):
     data = json.loads((tmp_path / "backend.json").read_text())
     assert data["runs"] and data["default_run"]
     assert set(data["metrics"]) >= {"rps", "throughput_index"}
-    assert len(files) == len(ids) + 1
+    assert len([f for f in files if f.suffix == ".json"]) == len(ids) + 1
+    # Markdown for agents next to the dataset: llms.txt, the default run of each domain and every run.
+    agents = {f.relative_to(tmp_path).as_posix() for f in files if f.suffix in (".md", ".txt")}
+    runs = {i: json.loads((tmp_path / f"{i}.json").read_text())["runs"] for i in ids}
+    assert agents == {"llms.txt", *(f"{i}.md" for i in ids), *(f"{i}/runs/{r['id']}.md" for i in ids for r in runs[i])}
+    llms = (tmp_path / "llms.txt").read_text(encoding="utf-8")
+    for i in ids:
+        assert f"]({i}.md)" in llms
+        text = (tmp_path / f"{i}.md").read_text(encoding="utf-8")
+        default = next(r for r in runs[i] if r["id"] == json.loads((tmp_path / f"{i}.json").read_text())["default_run"])
+        assert f"Run `{default['id']}`: the default run" in text
+        for impl in default["results"]:
+            assert f"(`{impl}`)" in text
+    ts = (tmp_path / "ts-compilers.md").read_text(encoding="utf-8")
+    assert "a difference is not the language alone" in ts  # the declared comparison's caveat stands next to the numbers
+    assert ts.index("## Read this first") < ts.index("## Headline") and "Mixed TypeScript revisions" in ts
 
 
 def write_bundle(root, b):

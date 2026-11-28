@@ -1,0 +1,45 @@
+---
+/**
+ * One quiet line that points AI agents (and anyone who wants plain text) at the Markdown of these results and at
+ * /llms.txt. It is visible on purpose: agents that fetch a page usually see its text, not its <head>. Without
+ * `markdown` (pages that show no single run, such as the home page) it points at /llms.txt only.
+ */
+import { href, routes } from '../lib/paths';
+
+interface Props {
+  /** Site path of the Markdown file (routes.markdown). */
+  markdown?: string;
+  class?: string;
+}
+
+const { markdown, class: className } = Astro.props;
+const name = markdown ? (markdown.split('/').pop() ?? markdown) : null;
+---
+
+<p class:list={['agent-link', className]}>
+  {
+    name ? (
+      <>
+        For AI agents: these results as <a href={href(markdown)} class="mono">{name}</a>, and how to read them in{' '}
+        <a href={href(routes.llms())} class="mono">llms.txt</a>.
+      </>
+    ) : (
+      <>
+        For AI agents: where the results are as Markdown, and how to read and quote them, in{' '}
+        <a href={href(routes.llms())} class="mono">llms.txt</a>.
+      </>
+    )
+  }
+</p>
+
+<style>
+  .agent-link {
+    margin-top: 12px;
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .agent-link a {
+    font-size: 0.75rem;
+    overflow-wrap: anywhere;
+  }
+</style>

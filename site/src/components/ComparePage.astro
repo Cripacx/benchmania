@@ -46,6 +46,7 @@ const crumbs =
   title={scoped && run ? `Compare · Run ${formatDate(run.created)} · ${domain.domain.title}` : `Compare · ${domain.domain.title}`}
   description={`Compare up to ${MAX_COMPARE} implementations side by side: ${domain.domain.title}.`}
   section={`domain:${id}`}
+  markdown={run ? routes.markdown(id, scope) : undefined}
 >
   <script is:inline>
     // Hide the "pick implementations" state before hydration when the URL already has a selection.

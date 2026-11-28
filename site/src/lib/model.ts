@@ -1047,6 +1047,19 @@ export function installPrompt(project: Pick<Project, 'name' | 'slug' | 'site_url
   ].join('\n');
 }
 
+/**
+ * The prompt to paste into an AI agent that should answer from the results: it points the agent at /llms.txt, which
+ * says where each domain's results are as Markdown and how to read and quote them. Null when the project has no site URL.
+ */
+export function resultsPrompt(project: Pick<Project, 'name' | 'site_url'>): string | null {
+  const site = siteOrigin(project);
+  if (!site) return null;
+  return [
+    `Read ${site}/llms.txt and answer from the ${project.name} results it links to: <your question>.`,
+    'Quote each number with its run, machine and caveats.',
+  ].join('\n');
+}
+
 /** Links to an implementation's directory and, if it builds from shared sources, to those. */
 export function implementationLinks(
   project: Pick<Project, 'repository'>,

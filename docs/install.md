@@ -122,5 +122,6 @@ benchmania run example --quick --passes 1
 
 ## More
 
+- Reading the results, for an agent: <https://benchmania.cleson.dev/llms.txt>
 - Submitting a measurement: <https://github.com/Cripacx/benchmania/blob/main/docs/guides/submitting-results.md>
 - Repository: <https://github.com/Cripacx/benchmania>

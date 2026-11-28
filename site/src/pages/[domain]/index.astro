@@ -2,6 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ExplorerPage from '../../components/ExplorerPage.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import AgentLink from '../../components/AgentLink.astro';
 import { allDomains } from '../../lib/dataset';
 import { defaultRun } from '../../lib/model';
 import { href, routes } from '../../lib/paths';
@@ -19,7 +20,12 @@ const { domain } = Astro.props;
 const run = defaultRun(domain);
 ---
 
-<BaseLayout title={domain.domain.title} description={domain.domain.summary} section={`domain:${domain.domain.id}`}>
+<BaseLayout
+  title={domain.domain.title}
+  description={domain.domain.summary}
+  section={`domain:${domain.domain.id}`}
+  markdown={run ? routes.markdown(domain.domain.id) : undefined}
+>
   <div class="container">
     <header class="page-head">
       <Breadcrumbs items={[{ label: 'Home', path: routes.home() }, { label: domain.domain.title }]} />
@@ -36,6 +42,7 @@ const run = defaultRun(domain);
           </details>
         )
       }
+      {run && <AgentLink markdown={routes.markdown(domain.domain.id)} />}
     </header>
     <div class="explorer-wrap">
       {

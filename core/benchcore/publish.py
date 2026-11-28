@@ -1,19 +1,26 @@
 """Turn result bundles into the website dataset.
 
 Output (default `site/src/data/`):
-    index.json            project identity, domain list
-    <domain>.json         metrics, scenarios, implementations, machines, runs with summaries and derived metrics
+    index.json              project identity, domain list
+    <domain>.json           metrics, scenarios, implementations, machines, runs with summaries and derived metrics
+    llms.txt                entry point for AI agents: where the results are and how to read them (see report.py)
+    <domain>.md             the default run of a domain as Markdown
+    <domain>/runs/<run>.md  every published run as Markdown
 
 The dataset contains every summarized metric, not only the ones the website shows today, so the
 visualization can change without touching collection. Example domains are excluded unless asked for.
+Nothing here is committed: CI builds it from the bundles on every deployment.
 """
 
 import datetime as dt
 import json
+import re
 import tomllib
 from pathlib import Path
 
-from . import DATASET_SCHEMA, bundle, manifest, stats
+from . import DATASET_SCHEMA, bundle, manifest, report, stats
+
+RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")  # run ids become file names and URL segments
 
 
 def _compact(s):
@@ -153,6 +160,56 @@ def _run_entry(domain, b, approved):
     }
 
 
+def default_run_id(domain, runs):
+    """The run the website shows first: the domain's `featured_run`, else the best by `rank`."""
+    featured = domain.data.get("featured_run")
+
+    def rank(r):  # default view: full coverage first, then reference, newest methodology, complete, passes, newest
+        o = r["options"]
+        full = o.get("implementations") == "all" and o.get("scenarios") == "all"
+        return (full, r["provenance"] == "reference", int(r.get("methodology") or 0), r["status"] == "complete",
+                r["passes"], r["created"])
+
+    return featured if any(r["id"] == featured for r in runs) else (max(runs, key=rank)["id"] if runs else None)
+
+
+def domain_dataset(project, domain, reference=None, approved=None):
+    """The published data of one domain: every bundle verified and recomputed, smoke tests and checkpoints left
+    out, runs newest first. `reference` and `approved` are those of `reference_runs` (read when not given)."""
+    results_dir = project.root / project.run.get("results_dir", "results")
+    if reference is None or approved is None:
+        reference, approved = reference_runs(results_dir)
+    runs, machines = [], {}
+    for path, b in bundle.load_all(results_dir, domain.id):
+        problems = bundle.verify(b, domain, path)
+        if problems:
+            raise ValueError(f"{path}: {problems[0]} (+{len(problems) - 1} more)")
+        if not b["passes"] or b.get("options", {}).get("quick") or b.get("status") == "running":
+            continue  # smoke tests and checkpoints of interrupted runs are never published
+        if not RUN_ID_RE.match(str(b["id"])):
+            raise ValueError(f"{path}: run id {b['id']!r} must be letters, digits, dots, dashes and underscores")
+        runs.append(_run_entry(domain, b, approved))
+        machines[b["machine"]["id"]] = {**b["machine"], "reference": reference.get(b["machine"]["id"])}
+    runs.sort(key=lambda r: r["created"], reverse=True)
+    return {
+        "schema": DATASET_SCHEMA,
+        "domain": domain.to_public(),
+        "metrics": {k: m.to_public() for k, m in domain.metrics.items()},
+        "derived": domain.data.get("derived", []),
+        "scenarios": [s.to_public() for s in domain.scenarios],
+        "implementations": [i.to_public() for i in domain.implementations],
+        "machines": machines,
+        "runs": runs,
+        "default_run": default_run_id(domain, runs),
+    }
+
+
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return path
+
+
 def build(project, out_dir, include_examples=False):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -161,46 +218,25 @@ def build(project, out_dir, include_examples=False):
     index = {"schema": DATASET_SCHEMA,
              "generated": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
              "project": project.to_public(), "domains": []}
-    written = []
+    written, agent_files, datasets = [], [], []
     reference, approved = reference_runs(results_dir)
     for did, domain in domains.items():
         if domain.status == "example" and not include_examples:
             continue
-        runs, machines = [], {}
-        for path, b in bundle.load_all(results_dir, did):
-            problems = bundle.verify(b, domain, path)
-            if problems:
-                raise ValueError(f"{path}: {problems[0]} (+{len(problems) - 1} more)")
-            if not b["passes"] or b.get("options", {}).get("quick") or b.get("status") == "running":
-                continue  # smoke tests and checkpoints of interrupted runs are never published
-            runs.append(_run_entry(domain, b, approved))
-            machines[b["machine"]["id"]] = {**b["machine"], "reference": reference.get(b["machine"]["id"])}
-        runs.sort(key=lambda r: r["created"], reverse=True)
-        featured = domain.data.get("featured_run")
-
-        def rank(r):  # default view: full coverage first, then reference, newest methodology, complete, passes, newest
-            o = r["options"]
-            full = o.get("implementations") == "all" and o.get("scenarios") == "all"
-            return (full, r["provenance"] == "reference", int(r.get("methodology") or 0), r["status"] == "complete",
-                    r["passes"], r["created"])
-
-        default = featured if any(r["id"] == featured for r in runs) else \
-            (max(runs, key=rank)["id"] if runs else None)
-        data = {
-            "schema": DATASET_SCHEMA,
-            "domain": domain.to_public(),
-            "metrics": {k: m.to_public() for k, m in domain.metrics.items()},
-            "derived": domain.data.get("derived", []),
-            "scenarios": [s.to_public() for s in domain.scenarios],
-            "implementations": [i.to_public() for i in domain.implementations],
-            "machines": machines,
-            "runs": runs,
-            "default_run": default,
-        }
-        f = out_dir / f"{did}.json"
-        f.write_text(json.dumps(data, indent=None, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
-        written.append(f)
-        index["domains"].append({**domain.to_public(), "runs": len(runs), "implementations": len(domain.implementations),
-                                 "scenarios": len(domain.scenarios), "machines": len(machines), "default_run": default})
+        data = domain_dataset(project, domain, reference, approved)
+        written.append(_write(out_dir / f"{did}.json", json.dumps(data, indent=None, separators=(",", ":")) + "\n"))
+        index["domains"].append({**domain.to_public(), "runs": len(data["runs"]),
+                                 "implementations": len(domain.implementations), "scenarios": len(domain.scenarios),
+                                 "machines": len(data["machines"]), "default_run": data["default_run"]})
+        datasets.append(data)
+        # Markdown for agents, with links relative to where the website serves each file.
+        default = next((r for r in data["runs"] if r["id"] == data["default_run"]), None)
+        text = (report.run_markdown(project, data, default, report.Links(project)) if default else
+                f"# {project.name} results: {domain.title}\n\nNo runs have been published for this domain yet.\n")
+        agent_files.append(_write(out_dir / f"{did}.md", text))
+        for r in data["runs"]:
+            agent_files.append(_write(out_dir / did / "runs" / f"{r['id']}.md",
+                                      report.run_markdown(project, data, r, report.Links(project, depth=2))))
     (out_dir / "index.json").write_text(json.dumps(index, indent=1) + "\n", encoding="utf-8", newline="\n")
-    return [out_dir / "index.json", *written]
+    agent_files.insert(0, _write(out_dir / "llms.txt", report.llms_txt(project, datasets, report.Links(project))))
+    return [out_dir / "index.json", *written, *agent_files]

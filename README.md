@@ -37,6 +37,23 @@ Then open a pull request that adds only that bundle file. [CONTRIBUTING.md](CONT
 review, and [Submitting results](docs/guides/submitting-results.md) has the details. Ideas and questions go to
 [Discussions](../../discussions), bugs and proposals to [issues](../../issues).
 
+## Results for AI agents
+
+The results are also published as Markdown, written for AI agents. <https://benchmania.cleson.dev/llms.txt> says
+where each domain's results are and how to read and quote them; `/<domain>.md` holds the default run of a domain
+(for example [backend.md](https://benchmania.cleson.dev/backend.md)) and `/<domain>/runs/<run>.md` every run. Each
+value comes with its unit, direction, 95 % interval and quality notes, next to the caveats that apply. To ask an
+agent, paste:
+
+```text
+Read https://benchmania.cleson.dev/llms.txt and answer from the Benchmania results it links to: <your question>.
+Quote each number with its run, machine and caveats.
+```
+
+In a checkout or after installing, `benchmania results <domain>` prints the same text (`--run`, `--impl` and
+`--scenario` select and narrow it), and `benchmania results <bundle.json>` reads a run you measured yourself. None of
+this needs Docker.
+
 ## Quick start
 
 Requirements: Linux x86_64 or arm64 with Docker (rootful, cgroup v2), at least 4 physical CPU cores for

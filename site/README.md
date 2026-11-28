@@ -19,8 +19,10 @@ npm run ci          # all four in order
 ```
 
 To refresh the dataset from the result bundles, run `./benchmania publish` (or `python benchmania publish`) from the
-repository root. It writes `site/src/data/index.json` and one `<domain>.json` per domain. Never edit those files by
-hand.
+repository root. It writes `site/src/data/index.json` and one `<domain>.json` per domain, and the Markdown for AI
+agents: `llms.txt`, one `<domain>.md` with the default run and one `<domain>/runs/<run>.md` per run (rendered by
+`core/benchcore/report.py`, with links relative to where they are served). The site serves all of them byte for byte;
+`npm run verify` checks that and every link in the Markdown. Never edit those files by hand.
 
 ### Deployment settings
 

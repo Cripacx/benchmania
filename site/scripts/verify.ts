@@ -18,6 +18,9 @@
  *     (src/data/*.json, the repository's root install.sh and install.ps1, docs/install.md). The three install
  *     files mention the site only as project.site_url and no origin besides it, the repository and known
  *     third-party pages.
+ *  8. The Markdown for AI agents (llms.txt, <domain>.md, <domain>/runs/<run>.md for every run) is byte-identical to
+ *     what `publish` wrote to src/data/, every link in it resolves to a file in dist/ under the base path, and it
+ *     shows no "NaN", "nan", "inf", "Infinity" or "undefined".
  *
  * Usage: BASE_PATH=/repo/ node scripts/verify.ts   (BASE_PATH defaults to the base found in dist/index.html)
  */
@@ -326,6 +329,27 @@ for (const name of ['index.json', ...domains.map((d) => `${d.domain.id}.json`)])
     fail(`dataset download ${base}data/${name} differs from src/data/${name}`);
 }
 
+// The Markdown for agents links relative to where it is served, so it works under any base path; each link is
+// checked like a page link.
+const agentFiles = ['llms.txt', ...domains.flatMap((d) => [`${d.domain.id}.md`, ...d.runs.map((r) => `${d.domain.id}/runs/${r.id}.md`)])];
+let agentLinks = 0;
+for (const name of agentFiles) {
+  const served = join(dist, ...name.split('/'));
+  const source = join(dataDir, ...name.split('/'));
+  if (!existsSync(served)) {
+    fail(`missing: ${base}${name}`);
+    continue;
+  }
+  const text = readFileSync(served, 'utf8');
+  if (!existsSync(source) || text !== readFileSync(source, 'utf8')) fail(`${base}${name} differs from src/data/${name}`);
+  for (const m of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+    agentLinks++;
+    checkLink(m[1] ?? '', served, 'Markdown link');
+  }
+  const bad = text.match(/\b(NaN|nan|inf|Infinity|undefined)\b/);
+  if (bad) fail(`${base}${name} contains "${bad[0]}"`);
+}
+
 // The installers and the install guide for agents are served from the repository, byte for byte. Each of them
 // names the website (the one-liners, the guide's address), so each must use project.site_url and no other
 // origin than the site, the repository's host and the few third-party pages they link to: after a domain change
@@ -357,6 +381,7 @@ for (const [servedName, source] of [
 console.log(`verify: base path ${base}`);
 console.log(`verify: ${htmlFiles.length} HTML pages, ${expectedPages} pages expected from the dataset, ${checkedLinks} internal links checked`);
 console.log(`verify: ${scopedPagesChecked} run-scoped pages (every run, default included) checked for links that leave the run`);
+console.log(`verify: ${agentFiles.length} Markdown files for agents, ${agentLinks} links in them checked`);
 if (problems.length) {
   console.error(`verify: ${problems.length} problem(s)`);
   for (const p of problems.slice(0, 200)) console.error(`  - ${p}`);
