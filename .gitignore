@@ -5,7 +5,7 @@ __pycache__/
 *.tmp
 node_modules/
 site/dist/
-site/src/data/*.json
+site/src/data/
 site/.astro/
 site/src/.astro/
 site/test-results/

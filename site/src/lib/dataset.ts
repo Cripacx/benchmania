@@ -8,6 +8,12 @@ import { RESERVED_SEGMENTS } from './paths';
 
 const files = import.meta.glob<unknown>('../data/*.json', { eager: true, import: 'default' });
 const rawFiles = import.meta.glob<string>('../data/*.json', { eager: true, query: '?raw', import: 'default' });
+/** The Markdown that `publish` writes for AI agents: llms.txt, <domain>.md and <domain>/runs/<run>.md. */
+const agentFiles = import.meta.glob<string>(['../data/llms.txt', '../data/*.md', '../data/*/runs/*.md'], {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+});
 
 function fileName(path: string): string {
   return path.split('/').pop() ?? path;
@@ -159,6 +165,16 @@ export function presentationProblems(domain: unknown, implementationIds: Set<str
   if (!isRecord(versions)) problems.push('methodology.versions must be an object');
   else for (const [v, text] of Object.entries(versions)) if (!isText(text)) problems.push(`methodology.versions.${v} must be a string`);
   return problems;
+}
+
+/**
+ * A file for AI agents by its path below src/data/ ("llms.txt", "backend.md", "backend/runs/<run>.md"), served byte
+ * for byte. The pages that serve them follow the dataset, so a stale file of a removed run is never served.
+ */
+export function agentFile(path: string): string {
+  const content = agentFiles[`../data/${path}`];
+  if (content === undefined) throw new Error(`src/data/${path} is missing. Run \`publish\` to generate the dataset.`);
+  return content;
 }
 
 /** Raw bytes of the dataset files, for the download endpoints. */

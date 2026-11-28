@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import InstallChooser from '../components/InstallChooser.astro';
+import AgentLink from '../components/AgentLink.astro';
 import Icon from '../components/Icon.astro';
 import CpuLayout from '../components/CpuLayout.astro';
 import DomainBoard from '../components/DomainBoard.astro';
@@ -117,6 +118,7 @@ const machine = layoutDomain && layoutRun ? layoutDomain.machines[layoutRun.mach
         </a>
         <a class="btn btn-secondary" href={href(routes.methodology())}>How we measure</a>
       </div>
+      <AgentLink />
     </div>
   </section>
 

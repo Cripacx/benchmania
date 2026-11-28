@@ -95,8 +95,9 @@ python -m pytest tests          # engine tests (no Docker needed)
 ./benchmania publish && cd site && npm ci && npm run dev   # website with the current dataset
 ```
 
-`./benchmania publish` writes `site/src/data/*.json`. These files are generated (they contain a timestamp) and
-ignored by git; never commit them.
+`./benchmania publish` writes `site/src/data/`: the dataset (`*.json`) and the Markdown for AI agents (`llms.txt`,
+`*.md`). These files are generated and ignored by git; never commit them. CI builds them from the bundles on every
+deployment, so result contributions never conflict over them.
 
 Everything in this repository — code, comments, documentation, commit messages — is written in English.
 By contributing you agree that your contributions are licensed under the MIT license (code) and CC BY 4.0

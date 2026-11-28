@@ -70,7 +70,14 @@ benchmania validate
 ```
 
 Look at the quality flags of your run. Many steal-time or saturation flags mean the machine is not suitable
-for publishing. To see your run on the website locally (needs Node.js 22.23 or newer):
+for publishing. To read your run in the terminal, with every value, its interval and the flags next to it (no
+Node.js needed; it also reads a `--quick` smoke test):
+
+```sh
+benchmania results results/backend/<machine-id>/<run-id>.json
+```
+
+To see your run on the website locally (needs Node.js 22.23 or newer):
 
 ```sh
 cd ~/.local/share/benchmania

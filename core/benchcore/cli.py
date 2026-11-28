@@ -1,13 +1,14 @@
 """Command line interface. Run `python -m benchcore --help` or the `benchmania` wrapper at the repository root."""
 
 import argparse
+import json
 import os
 import platform
 import shutil
 import sys
 from pathlib import Path
 
-from . import __version__, bundle, layout, manifest, project as project_mod, publish, runner
+from . import __version__, bundle, layout, manifest, project as project_mod, publish, report, runner
 
 
 def _domain(project, did):
@@ -63,6 +64,80 @@ def cmd_publish(project, args):
     out = Path(args.out) if args.out else project.root / "site" / "src" / "data"
     for f in publish.build(project, out, include_examples=args.include_examples):
         print(f"wrote {f}")
+    return 0
+
+
+def cmd_results(project, args):
+    """Print one run as Markdown, the text the website serves to agents: the default run of a domain, another run
+    (--run), or a bundle file, also an unpublished one such as a smoke test."""
+    try:
+        domains = manifest.load_all(project.root)
+    except manifest.ManifestError as e:
+        print("\n".join(e.problems), file=sys.stderr)
+        return 1
+    path = Path(args.target)
+    source = None
+    if args.target in domains and not path.is_file():
+        domain = domains[args.target]
+    elif path.is_file():
+        if args.run:
+            sys.exit("--run selects a run of a domain; with a bundle file, leave it out")
+        try:
+            b = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            sys.exit(f"{path}: not a readable result bundle ({e})")
+        domain = domains.get(b.get("domain")) if isinstance(b, dict) else None
+        if domain is None:
+            sys.exit(f"{path}: not a result bundle of a known domain (known: {', '.join(domains)})")
+        for problem in bundle.verify(b, domain, path):
+            print(f"warning: {path}: {problem}", file=sys.stderr)
+        if not b.get("passes"):
+            sys.exit(f"{path}: the bundle has no measured passes yet")
+        source = path
+    else:
+        sys.exit(f"'{args.target}' is neither a domain ({', '.join(domains)}) nor a result bundle file")
+    try:
+        data = publish.domain_dataset(project, domain)
+    except ValueError as e:  # a bundle in the results directory does not verify
+        sys.exit(f"cannot read the published runs: {e}")
+    if source is not None:
+        reference, approved = publish.reference_runs(project.root / project.run.get("results_dir", "results"))
+        run = publish._run_entry(domain, b, approved)
+        data["machines"].setdefault(b["machine"]["id"], {**b["machine"], "reference": reference.get(b["machine"]["id"])})
+        same = next((r for r in data["runs"] if r["id"] == run["id"] and r["machine"] == run["machine"]), None)
+        if same:  # the published run itself: show it as the website does
+            run, source = same, None
+        else:
+            try:
+                source = path.resolve().relative_to(project.root)
+            except ValueError:
+                source = path
+    elif args.run:
+        run = next((r for r in data["runs"] if r["id"] == args.run), None)
+        if run is None:
+            known = ", ".join(r["id"] for r in data["runs"]) or "none"
+            sys.exit(f"no published run '{args.run}' in {domain.id} (published: {known}); "
+                     f"for an unpublished bundle, pass its path")
+    else:
+        run = next((r for r in data["runs"] if r["id"] == data["default_run"]), None)
+        if run is None:
+            sys.exit(f"no published runs in {domain.id} yet; for a bundle you measured, pass its path, e.g. "
+                     f"`{project.slug} results results/{domain.id}/<machine>/<run>.json`")
+    ids = set(run["results"]) | set(run["implementations"])
+    unknown = [i for i in args.impl or [] if i not in ids]
+    if unknown:
+        sys.exit(f"not in this run: {', '.join(unknown)} (in the run: {', '.join(sorted(ids))})")
+    unknown = [s for s in args.scenario or [] if s not in {x.id for x in domain.scenarios}]
+    if unknown:
+        sys.exit(f"unknown scenario: {', '.join(unknown)} (known: {', '.join(x.id for x in domain.scenarios)})")
+    links = report.Links(project, base=project.site_url or None, runs=False)
+    text = report.run_markdown(project, data, run, links, only_impls=args.impl, only_scenarios=args.scenario,
+                               source=str(source).replace(os.sep, "/") if source else None)
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")  # units such as µs, also when the output is piped on Windows
+    except (AttributeError, ValueError):
+        pass
+    sys.stdout.write(text)
     return 0
 
 
@@ -152,6 +227,13 @@ def main(argv=None):
     sp = sub.add_parser("list", help="list domains, scenarios and implementations")
     sp.add_argument("domain", nargs="?")
     sub.add_parser("validate", help="validate manifests and result bundles")
+    sp = sub.add_parser("results", help="print the results of a run as Markdown (for people and AI agents)",
+                        description="Print the results of a run as Markdown: the default run of a domain, another "
+                                    "published run (--run) or a result bundle file. Needs no Docker.")
+    sp.add_argument("target", help="a domain id, or the path of a result bundle (also an unpublished one)")
+    sp.add_argument("--run", help="a published run of the domain instead of its default run")
+    sp.add_argument("--impl", nargs="+", help="only these implementations (ranks and indices stay those of the run)")
+    sp.add_argument("--scenario", nargs="+", help="only these scenarios")
     sp = sub.add_parser("publish", help="build the website dataset from result bundles")
     sp.add_argument("--out", help="output directory (default site/src/data)")
     sp.add_argument("--include-examples", action="store_true")
@@ -167,5 +249,5 @@ def main(argv=None):
         return _inside_or_launch(project, args, argv, check_only=False)
     if args.command == "check":
         return _inside_or_launch(project, args, argv, check_only=True)
-    return {"list": cmd_list, "validate": cmd_validate, "publish": cmd_publish, "doctor": cmd_doctor,
-            "scaffold": cmd_scaffold, "cleanup": cmd_cleanup}[args.command](project, args) or 0
+    return {"list": cmd_list, "validate": cmd_validate, "results": cmd_results, "publish": cmd_publish,
+            "doctor": cmd_doctor, "scaffold": cmd_scaffold, "cleanup": cmd_cleanup}[args.command](project, args) or 0

@@ -158,6 +158,7 @@ const details = manifestDetails(domain, implId, inRun ? run : undefined);
   title={scoped && run ? `${title} · Run ${formatDate(run.created)} · ${domain.domain.title}` : `${title} · ${domain.domain.title}`}
   description={impl.description ?? `${title}: benchmark results`}
   section={`domain:${domain.domain.id}`}
+  markdown={run ? routes.markdown(domain.domain.id, scope) : undefined}
 >
   <div class="container">
     <header class="page-head impl-head">

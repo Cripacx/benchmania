@@ -51,7 +51,10 @@ prove that domains plug in without engine changes.
 3. `prepare` → `build` + `check` per implementation → passes in rotating order → `measure` per
    implementation → checkpoint the bundle after every implementation → summary and quality flags →
    `teardown`.
-4. `./benchmania publish` verifies every bundle, computes derived metrics and writes the dataset.
+4. `./benchmania publish` verifies every bundle, computes derived metrics and writes the dataset, and from the same
+   run entries the Markdown for AI agents (`core/benchcore/report.py`): `llms.txt`, one file per domain with its
+   default run and one per run. `./benchmania results` prints that Markdown in a terminal, also for a bundle that is
+   not published.
 
 ## Identity
 

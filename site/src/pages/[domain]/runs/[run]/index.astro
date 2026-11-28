@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../../../layouts/BaseLayout.astro';
 import Breadcrumbs from '../../../../components/Breadcrumbs.astro';
+import AgentLink from '../../../../components/AgentLink.astro';
 import CpuLayout from '../../../../components/CpuLayout.astro';
 import ExplorerPage from '../../../../components/ExplorerPage.astro';
 import Icon from '../../../../components/Icon.astro';
@@ -64,6 +65,7 @@ const optionText = (v: unknown): string => {
   title={`Run ${formatDate(run.created)} · ${domain.domain.title}`}
   description={`${domain.domain.title} run of ${formatDate(run.created)} on ${machineName(machine, run.machine)}.`}
   section={`domain:${domain.domain.id}`}
+  markdown={routes.markdown(domain.domain.id, run.id)}
 >
   <div class="container">
     <header class="page-head">
@@ -81,6 +83,7 @@ const optionText = (v: unknown): string => {
       </div>
       <p class="mono run-id">{run.id}</p>
       <div class="run-badges"><RunBadges run={run} /></div>
+      <AgentLink markdown={routes.markdown(domain.domain.id, run.id)} />
     </header>
 
     <div class="run-page">

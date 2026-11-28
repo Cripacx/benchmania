@@ -5,10 +5,18 @@ import { absoluteUrl, href, routes } from '../lib/paths';
 
 export const GET: APIRoute = ({ site }) => {
   // The legal notice is left out: it is marked noindex, since it carries the operator's postal address.
-  const paths = [routes.home(), routes.methodology(), routes.machines(), routes.contribute(), routes.data(), routes.privacy()];
+  const paths = [
+    routes.home(),
+    routes.methodology(),
+    routes.machines(),
+    routes.contribute(),
+    routes.data(),
+    routes.privacy(),
+    routes.llms(),
+  ];
   for (const d of allDomains()) {
     const id = d.domain.id;
-    paths.push(routes.domain(id), routes.compare(id), routes.runs(id));
+    paths.push(routes.domain(id), routes.compare(id), routes.runs(id), routes.markdown(id));
     for (const i of d.implementations) paths.push(routes.implementation(id, i.id));
     for (const r of d.runs) paths.push(routes.run(id, r.id));
   }
