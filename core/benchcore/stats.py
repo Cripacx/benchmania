@@ -4,6 +4,7 @@ Benchmarks have few repetitions (typically 5) and occasional disturbed passes, s
 median-based: median, interquartile range, MAD outlier flags and a percentile bootstrap interval of the median.
 """
 
+import functools
 import math
 import random
 import statistics
@@ -40,13 +41,61 @@ def bootstrap_ci(values, level=0.95, rounds=2000, seed=7):
     covers the true median with probability 1 - 2 * 0.5 ** n: 75 % for three values and 87.5 % for four,
     which must not be called a 95 % interval. With five values it is 93.75 %, the smallest sample for which
     the label is fair; that is also the default number of passes.
+
+    The resamples are those that `rounds` successive calls of `random.Random(seed).choices(values, k=len(values))`
+    draw, the way every stored interval was computed. The picks do not depend on the values, so they are drawn once
+    per sample size (`_picks`), and the medians follow from the order of the values alone (`_middle_ranks`): the
+    same medians, at a small fraction of the cost.
     """
-    if len(values) < MIN_CI_VALUES:
+    n = len(values)
+    if n < MIN_CI_VALUES:
         return None
-    rng = random.Random(seed)
-    meds = sorted(statistics.median(rng.choices(values, k=len(values))) for _ in range(rounds))
+    order = sorted(range(n), key=values.__getitem__)
+    ranks = [0] * n
+    for r, i in enumerate(order):
+        ranks[i] = r
+    ordered = [values[i] for i in order]
+    lows, highs = _middle_ranks(tuple(ranks), rounds, seed)
+    if n % 2:  # the median of a resample is its pick of middle rank; `lows` is already in ascending order
+        meds = [ordered[k] for k in lows]
+    else:  # statistics.median: (data[n // 2 - 1] + data[n // 2]) / 2 of the sorted resample
+        meds = sorted((ordered[lo] + ordered[hi]) / 2 for lo, hi in zip(lows, highs))
     a = (1 - level) / 2
     return [quantile(meds, a), quantile(meds, 1 - a)]
+
+
+@functools.lru_cache(maxsize=8)
+def _picks(n, rounds, seed):
+    """The indices that `random.Random(seed).choices(values, k=n)` picks in each of `rounds` resamples.
+
+    Without weights, `choices` takes `population[floor(random() * len(population))]` for every pick, so which
+    indices it picks depends on the seed and the number of values only, never on the values. They are drawn once
+    per sample size, in the same order as before, and shared by every series of that size.
+    """
+    rng = random.Random(seed)
+    population = range(n)
+    return tuple(tuple(rng.choices(population, k=n)) for _ in range(rounds))
+
+
+@functools.lru_cache(maxsize=1024)
+def _middle_ranks(ranks, rounds, seed):
+    """For values whose ranks (0 = smallest, ties broken by position) are `ranks`: the ranks of the two middle
+    picks of every resample, as two tuples (the same pick twice for an odd count, then in ascending order).
+
+    A median depends only on the order of the values, never on their size, so this is shared by every series whose
+    values come in the same order: there are 120 orders of five values and 720 of six. The cache holds at most
+    1,024 orders, up to about 32 MB with the default 2,000 rounds.
+    """
+    n = len(ranks)
+    lo, hi = (n - 1) // 2, n // 2
+    middles = []
+    for picks in _picks(n, rounds, seed):
+        r = sorted(ranks[i] for i in picks)
+        middles.append((r[lo], r[hi]))
+    if n % 2:
+        lows = tuple(sorted(m[0] for m in middles))
+        return lows, lows
+    return tuple(m[0] for m in middles), tuple(m[1] for m in middles)
 
 
 def summarize(values):
