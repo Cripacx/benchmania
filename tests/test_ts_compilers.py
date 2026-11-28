@@ -185,7 +185,7 @@ def test_compiler_problems():
 
 def test_workloads_are_complete():
     workloads = C.load_workloads(DOMAIN / "workloads")
-    assert set(workloads) == {"typeorm", "excalidraw"}
+    assert set(workloads) == {"typeorm", "excalidraw", "t3code", "xstate"}
     for w in workloads.values():
         assert C.workload_problems(w) == [], w["id"]
         seeds = w["seeded_errors"]
@@ -256,6 +256,15 @@ def test_scenario_problems():
     assert "an emit scenario needs expect_files" in C.scenario_problems(emit, workloads)[0]
     for files in ({}, {".js": 0}, {".js": "3"}, {".js": True}, {".map": 3}):  # .map: the timer does not count it
         assert C.scenario_problems({**emit, "expect_files": files}, workloads), files
+
+
+def test_the_check_index_spans_both_check_modes_of_every_workload(domain):
+    """A workload added without its check scenarios in the index would be measured but never ranked."""
+    index = next(d for d in domain.data["derived"] if d["id"] == "check_index")
+    checks = {s.id for s in domain.scenarios if s.params["mode"] in ("check", "single")}
+    assert set(index["scenarios"]) == checks
+    assert {(s.params["workload"], s.params["mode"]) for s in domain.scenarios if s.id in checks} == {
+        (w, m) for w in C.load_workloads(DOMAIN / "workloads") for m in ("check", "single")}
 
 
 def test_every_emit_scenario_verifies_its_output(domain):

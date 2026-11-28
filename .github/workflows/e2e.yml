@@ -139,7 +139,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Building the workloads fetches two projects and their dependencies: on pull requests only when the
+      # Building the workloads fetches four projects and their dependencies: on pull requests only when the
       # domain, the engine (core/benchcore/) or the domain's tests changed. The weekly schedule and manual runs
       # always run it.
       - name: Did the domain, the engine or its tests change?

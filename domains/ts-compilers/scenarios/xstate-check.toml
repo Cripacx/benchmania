@@ -1,0 +1,7 @@
+title = "XState · check"
+kind = "compile"
+order = 70
+description = "Type check of the XState monorepo (not incremental) without output (--noEmit), with the tool's default settings on four cores."
+workload = "xstate"
+mode = "check"
+cpus = 4

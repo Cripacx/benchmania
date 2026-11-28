@@ -32,22 +32,52 @@ compiler of different releases. The check index on the website spans all of them
 
 ## What is measured
 
-Two open-source projects, fetched at pinned commits when the image is built, with their dependencies
+Four open-source projects, fetched at pinned commits when the image is built, with their dependencies
 installed from their lockfiles without install scripts:
 
 | Workload | Repository and commit | Compiled project | Change to the project |
 |---|---|---|---|
 | `typeorm` | `typeorm/typeorm` `d5b143dd` | `packages/typeorm`, `tsconfig.bench.json` | `module` and `moduleResolution` set to `nodenext` (the repository's `node10` is deprecated in TypeScript 6 and removed in 7) |
 | `excalidraw` | `excalidraw/excalidraw` `53973c3a` | repository root, `tsconfig.bench.json` | the `"baseUrl"` line of `tsconfig.json` removed (deprecated in TypeScript 6, TS5101; removed in 7, TS5102) |
+| `t3code` | `pingdotgg/t3code` `9bd1d800` | `packages/client-runtime`, `tsconfig.bench.json` | the `@effect/language-service` plugin entry of `tsconfig.base.json` left out (see below) |
+| `xstate` | `statelyai/xstate` `fbee62e7` | repository root, `tsconfig.json` | none; the repository's own `preconstruct dev` runs after the install (see below) |
 
-All five tools report no errors on both with these changes. Nothing of the projects is committed here.
+All five tools report no errors on all four with these changes. Nothing of the projects is committed here.
 
-Five scenarios:
+The four projects differ in shape: TypeORM is a large server-side code base with decorators, Excalidraw a React
+application in TSX across several packages, the t3code client runtime code written with Effect and Effect
+Schema whose types are mostly inferred from schemas in another workspace package, and XState a library whose
+machine and store types are inferred from their definitions, checked together with its type tests and
+framework bindings. The t3code and XState commits are the ones that the benchmark of tsrs pins
+(`bench/projects.json` of `oxc-project/tsrs`, read at `e544f389`); the compiled project of t3code is not the
+same (see below).
+
+**t3code** is checked as one package of its monorepo, the client runtime, which its web, desktop and mobile
+apps share. The server (`apps/server`, the project that the tsrs benchmark checks) and the web app
+(`apps/web`) do not fit the setup of this domain: tsc 6 runs out of its default heap on both (2.2 GB under the
+8 GiB limit; `FATAL ERROR: ... JavaScript heap out of memory`), and tsc 7.0 needs about 7 GiB of the 8 for the
+server. The check of the client runtime covers its own sources and, through its imports, the source files of
+`@t3tools/contracts` and `@t3tools/shared` that it uses. Its `tsconfig.json` extends `tsconfig.base.json`,
+which lists the `@effect/language-service` plugin. tsc ignores language-service plugins on the command line,
+but tsc-rs has the plugin's diagnostics built in and runs them when the entry is there: about 850 Effect
+warnings (TS377xxx) on this package, which the others do not report. An empty `"plugins"` list in an extending
+tsconfig does not turn them off in tsc-rs 0.8.0, although tsc 6.0 and 7.1 resolve it as empty (`--showConfig`).
+So `prepare.sh` writes a copy of the base config without the plugin entry, and `tsconfig.bench.json` is the
+package's own `tsconfig.json` pointed at that copy; the script stops if either file is not what it expects.
+None of the project's strict settings changes (`exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`
+among them).
+
+**XState** points the `exports` of its packages at `dist/` files. The repository's `postinstall` script runs
+`preconstruct dev`, which writes those files so that they point at the sources; without them every import of a
+sibling package (`xstate`, `@xstate/store`) fails to resolve (383 diagnostics). `prepare.sh` installs without
+scripts and then runs `preconstruct dev` itself, the only part of that script that writes anything.
+
+Nine scenarios:
 
 | Scenario | What runs | CPUs |
 |---|---|---|
-| `typeorm-check`, `excalidraw-check` | a type check of the project (`-p`, not incremental) without output (`--noEmit`), default settings | 4 |
-| `typeorm-check-1cpu`, `excalidraw-check-1cpu` | the same check with the tool's single-threaded flag (`--singleThreaded`); tsc 6 has none and runs unchanged | 1 |
+| `typeorm-check`, `excalidraw-check`, `t3code-check`, `xstate-check` | a type check of the project (`-p`, not incremental) without output (`--noEmit`), default settings | 4 |
+| `typeorm-check-1cpu`, `excalidraw-check-1cpu`, `t3code-check-1cpu`, `xstate-check-1cpu` | the same check with the tool's single-threaded flag (`--singleThreaded`); tsc 6 has none and runs unchanged | 1 |
 | `typeorm-emit` | the check plus JavaScript and declaration output (`--outDir`, `--declaration`) | 4 |
 
 tsc 6 checks on one thread, but Node.js runs work such as garbage collection on helper threads, so it uses
@@ -101,16 +131,18 @@ after the runs of the first attempt were verified: a failure is never hidden by 
 - `parallelism` (diagnostic): CPU time divided by wall time.
 - `steal_pct`, `host_load`, `cpu_mhz` (diagnostic, from the engine): hypervisor steal, load average and CPU
   clock around the scenario's runs (warm-up included).
-- Derived: `check_index`: a tool only gets it with a valid measurement in all four check scenarios. For each
-  of them, the fastest median wall time among those tools divided by this tool's; the geometric mean of the
-  four ratios, times 100 (100 = fastest in all four, 50 = twice the fastest time on geometric average).
+- Derived: `check_index`: a tool only gets it with a valid measurement in all eight check scenarios (both
+  check scenarios of every workload). For each of them, the fastest median wall time among those tools divided
+  by this tool's; the geometric mean of the eight ratios, times 100 (100 = fastest in all eight, 50 = twice the
+  fastest time on geometric average). Since methodology 2 the index spans four workloads; a run of
+  methodology 1 measured two, and the website shows no index for it.
   `peak_rss_max_mib`: the highest `peak_rss_mib` of a tool in any scenario.
 
 ### Does `--singleThreaded` take effect?
 
-CPU time divided by wall time on the unchanged workloads with four CPUs available, in the default mode and with
-the single-threaded flag (three runs each, one Boat sandbox with an AMD EPYC 4585PX, observed while this gate
-was built; not part of any gate rule):
+CPU time divided by wall time on the unchanged TypeORM and Excalidraw workloads with four CPUs available, in
+the default mode and with the single-threaded flag (three runs each, one Boat sandbox with an AMD EPYC 4585PX,
+observed while this gate was built; not part of any gate rule; t3code and XState were not observed this way):
 
 | Tool | TypeORM, default | TypeORM, single-threaded | Excalidraw, default | Excalidraw, single-threaded |
 |---|---|---|---|---|
@@ -132,9 +164,9 @@ its own helper threads, as tsc 6 does with those of Node.js.
    TypeScript line (`[expected]` in `workloads/<id>/workload.toml`, keyed by line: `"7.1" = []`), with exit
    code 0 if none are expected.
 2. Run again in a container where every seeded error of the workload (`[[seeded_errors]]`, seven for TypeORM,
-   eight for Excalidraw) was appended to the end of its file, it reports exactly the expected diagnostics plus
-   every seed's diagnostics for its line, at the same file, line, column and error code, and exits with
-   exactly its `error_exit` for that mode. The edits are thrown away with the container.
+   eight each for Excalidraw, t3code and XState) was appended to the end of its file, it reports exactly the
+   expected diagnostics plus every seed's diagnostics for its line, at the same file, line, column and error
+   code, and exits with exactly its `error_exit` for that mode. The edits are thrown away with the container.
 
 The same rules as for a measured run apply to both (exit code, no process left behind, number of emitted
 files in the first step).
@@ -143,37 +175,49 @@ Each seed is in a file of its own, and the files are spread over the projects: T
 `src/repository`, `src/metadata`, `src/find-options`, `src/migration`, `src/naming-strategy` and `test/utils`;
 Excalidraw `packages/math`, `packages/element`, `packages/common`, `packages/utils`,
 `packages/excalidraw/scene`, `packages/excalidraw/data`, `packages/excalidraw/components` and
-`excalidraw-app/components`. Each one is a different checker feature, and each depends on a type declared in
-another file (most of Excalidraw's across a package boundary, through the `paths` mapping): a wrong argument to
-a project function, a property that does not exist on a project class, a mistyped or missing property in an
-object literal typed by a project interface, a violated generic constraint, a possibly-undefined access under
-strict null checks, a class that does not implement a project interface, assignability to a union from an
-indexed access type, and in two `.tsx` files a JSX prop of the wrong type and missing required JSX props. The
-`intent` of each seed in `workload.toml` names the feature. All of them are appended with unique exported
-names, so nothing else in the file changes and no line above them moves. Expectations are per TypeScript line:
-the TypeORM seed in `test/utils` is TS2345 for 6.0 and TS2741 for 7.0 and 7.1, at the same position.
+`excalidraw-app/components`; t3code (below `src/`) `authorization`, `rpc`, `environment`, `operations`,
+`platform`, `relay`, `state` and `voice-input`; XState `packages/core/test`, `packages/xstate-react/test`,
+`packages/xstate-store/src`, `packages/xstate-store-react/src`, `packages/xstate-immer/src`,
+`packages/xstate-solid/src`, `packages/xstate-inspect/src` and `packages/xstate-vue/src`. Within a workload each
+one is a different checker feature, and each depends on a type declared in another file (most of Excalidraw's,
+t3code's and XState's across a package boundary): a wrong argument to a project function, a property that does
+not exist on a project class, a mistyped or missing property in an object literal typed by a project interface,
+a violated generic constraint, a possibly-undefined access under strict null checks, a class that does not
+implement a project interface, assignability to a union from an indexed access type, and in two `.tsx` files a
+JSX prop of the wrong type and missing required JSX props. The t3code seeds add types that Effect and Effect
+Schema infer: a `Schema.Class` constructor called with missing fields, a property missing on the RPC client type
+inferred from the contracts' RPC group, an `Effect.fn` whose inferred success type does not match, a branded id,
+and the project's `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`. The XState seeds add types
+inferred from machine and store definitions: an event that a `setup()` machine does not declare, a promise actor
+with the wrong output, a store event payload, a JSX prop whose type comes from a store selector, an immer
+`Draft` of a machine context, a generic constraint in an instantiation expression and the members of a
+discriminated union. The `intent` of each seed in `workload.toml` names the feature. All of them are appended
+with unique exported names, so nothing else in the file changes and no line above them moves. Expectations are
+per TypeScript line: the TypeORM seed in `test/utils` is TS2345 for 6.0 and TS2741 for 7.0 and 7.1, and the
+t3code seed in `authorization` TS2345 for 6.0 and TS2739 for 7.0 and 7.1, each at the same position.
 
 Every mode (default, single-threaded, emit) goes through both steps. A flag or mode that made a tool check
 less (skip files, skip the checker, stop early) passes the first step and is caught in the second when it
 changes one of the expected outcomes: a seed that is not reported, another code or position, another exit
-code. A tool that checked less but still checked the fifteen seeded files and what they depend on would
+code. A tool that checked less but still checked the 31 seeded files and what they depend on would
 pass, and so would one that ignored its single-threaded flag (see the observations above).
 
-**What passing is evidence of.** On these two projects, in every mode, the tool reports no diagnostic that its
-TypeScript line does not expect, and it finds fifteen errors that it can only find by resolving imports and
-checking types across files, in source and test files, across package boundaries and in TSX. It exits with
-its documented code, did not crash after printing them, and leaves no process behind. As the expectations
-stand, the four 7.x tools report the same diagnostics as each other on both workloads with and without the
-seeds, and tsc 6.0 the same as them except for the one code that differs by line.
+**What passing is evidence of.** On these four projects, in every mode, the tool reports no diagnostic that its
+TypeScript line does not expect, and it finds 31 errors that it can only find by resolving imports and
+checking types across files, in source and test files, across package boundaries, in TSX and in types that
+Effect, Effect Schema and XState infer. It exits with its documented code, did not crash after printing them,
+and leaves no process behind. As the expectations stand, the four 7.x tools report the same diagnostics as
+each other on all four workloads with and without the seeds, and tsc 6.0 the same as them except for the two
+codes that differ by line (one seed of TypeORM and one of t3code).
 
 **What it cannot show.** That a tool checks code that is not in the workloads correctly, or reports the same
-diagnostics as the others on it. That it checked every file of the project: the seeds cover fifteen files, and
+diagnostics as the others on it. That it checked every file of the project: the seeds cover 31 files, and
 a tool that skipped other files without errors in them would still pass (the emit scenario's file count covers
 TypeORM's emitted files, not the checker). That a type the seeds do not touch was inferred correctly. That
 the emitted JavaScript and declarations are correct: only their number is checked.
 
-Diagnostics are compared by file, line, column, category and code, not by message text. Both workloads expect
-no diagnostics today, but the lists are per line on purpose: minor versions of TypeScript change diagnostics,
+Diagnostics are compared by file, line, column, category and code, not by message text. No workload expects
+diagnostics today, but the lists are per line on purpose: minor versions of TypeScript change diagnostics,
 so a new line must state its own.
 
 The exit code a tool returns when it reports errors is `error_exit` in `[compiler]` of its `impl.toml`: one
@@ -196,9 +240,12 @@ the expected diagnostics were printed, is never valid.
   Dockerfile that starts `FROM` the `WORKLOADS` build argument.
 - **A workload**: a directory `workloads/<id>/` with `workload.toml` (repository, full commit, project
   directory, tsconfig, expected diagnostics per line, `[[seeded_errors]]`) and `prepare.sh`, which runs in the
-  checkout at image build time and installs the dependencies from the lockfile without scripts. Then scenario
-  files that name it (an emit scenario must have `expect_files`), and the scenario ids in `[[derived]]` of
-  `domain.toml` if the index should cover them. The harness builds one image stage per workload, so a new one
+  checkout at image build time and installs the dependencies from the lockfile without scripts (a setup step
+  that the project's own sources need, like XState's `preconstruct dev`, is run explicitly and explained in the
+  script). Then a `check` and a `single` scenario that name it, and both ids in the `check_index` entry of
+  `[[derived]]` in `domain.toml` (a test fails otherwise); an emit scenario is optional and must have
+  `expect_files`. Adding a workload changes the index, so bump `methodology_version` and describe the new
+  version in `[methodology.versions]`. The harness builds one image stage per workload, so a new one
   does not invalidate the others. Each seed has an `intent`, a `file` of its own, an `append` that starts with
   a newline and an `expect` per TypeScript line with at least one diagnostic in that file. Write the seeds
   first, then take the positions from what the tools report, and confirm that every tool of a line reports
@@ -232,4 +279,10 @@ the expected diagnostics were printed, is never valid.
   full check for some tools and depends on which file changes; it needs its own design.
 - **A large workload** (Sentry): tsc 6 needs a heap of about 12 GB for it, and tsc 7.0 and 7.1 disagree on
   its diagnostics, so it needs a per-line expectation and a bigger machine.
+- **The t3code server and web app** (`apps/server`, `apps/web` at the same commit): tsc 6 runs out of its
+  default heap on both, and tsc 7.0 peaks at about 7 GiB on the server. On both, tsc-rs 0.8.0 also reports a
+  TS2790 (`The operand of a 'delete' operator must be optional`) that tsc 7.1 (beta) and tsrs do not, besides
+  the Effect plugin's diagnostics; it would fail the gate there. The server has six errors at this commit
+  (five for tsc 7.0), which tsc 7.1 (beta) and tsrs report alike. Observed while the workload was chosen, with
+  the commands of this domain, not part of any gate rule.
 - Language servers, bundlers and transpile-only tools (esbuild, swc) are out of scope: they do not type-check.

@@ -1,0 +1,87 @@
+title = "XState"
+description = "The XState monorepo: a state machine library and its framework bindings (React, Vue, Solid, Svelte, store), sources and type tests in one program, with heavily generic types."
+repository = "https://github.com/statelyai/xstate"
+commit = "fbee62e7c1586315ed478c2fedf530d7e0ff5a3e"
+project = "."
+tsconfig = "tsconfig.json" # unchanged; the dist/ entry files come from `preconstruct dev` (see prepare.sh)
+
+[expected]
+"6.0" = []
+"7.0" = []
+"7.1" = []
+
+# Seeded errors: see workloads/typeorm/workload.toml. Most of them cross a package boundary: the framework
+# packages import `xstate` and `@xstate/store` through the entry files that `preconstruct dev` points at the
+# sources, and most seeds depend on types the library infers from a machine or store definition.
+
+[[seeded_errors]]
+intent = "TS2322: event that the machine does not declare, sent to an actor of a setup() machine (the event union inferred from setup types)"
+file = "packages/core/test/setup.types.test.ts"
+append = "\nexport const benchSeedUndeclaredEvent = () =>\n  createActor(\n    setup({ types: { events: {} as { type: 'BENCH_GO' } } }).createMachine({})\n  ).send({ type: 'BENCH_STOP' });\n"
+[seeded_errors.expect]
+"6.0" = ["packages/core/test/setup.types.test.ts(3201,12): error TS2322"]
+"7.0" = ["packages/core/test/setup.types.test.ts(3201,12): error TS2322"]
+"7.1" = ["packages/core/test/setup.types.test.ts(3201,12): error TS2322"]
+
+[[seeded_errors]]
+intent = "TS2322: promise actor logic whose promise resolves to another type than its declared output (fromPromise<number>, imported from the xstate/actors entry of the xstate package)"
+file = "packages/xstate-react/test/useActor.test.tsx"
+append = "\nexport const benchSeedPromiseOutput = fromPromise<number>(async () => 'one');\n"
+[seeded_errors.expect]
+"6.0" = ["packages/xstate-react/test/useActor.test.tsx(1123,71): error TS2322"]
+"7.0" = ["packages/xstate-react/test/useActor.test.tsx(1123,71): error TS2322"]
+"7.1" = ["packages/xstate-react/test/useActor.test.tsx(1123,71): error TS2322"]
+
+[[seeded_errors]]
+intent = "TS2322: event payload of the wrong type for a store's trigger (the payload types are inferred from the transition map of createStore, from ./index.ts)"
+file = "packages/xstate-store/src/select.test.ts"
+append = "\nexport const benchSeedStorePayload = () =>\n  createStore({\n    context: { count: 0 },\n    on: { inc: (context, event: { by: number }) => ({ count: context.count + event.by }) }\n  }).trigger.inc({ by: 'one' });\n"
+[seeded_errors.expect]
+"6.0" = ["packages/xstate-store/src/select.test.ts(249,20): error TS2322"]
+"7.0" = ["packages/xstate-store/src/select.test.ts(249,20): error TS2322"]
+"7.1" = ["packages/xstate-store/src/select.test.ts(249,20): error TS2322"]
+
+[[seeded_errors]]
+intent = "TS2322: JSX prop of the wrong type, its value inferred through useSelector from a store's context (both from ./index.ts, across the @xstate/store package boundary)"
+file = "packages/xstate-store-react/src/index.test.tsx"
+append = "\nexport const BenchSeedCount = () => {\n  const store = createStore({ context: { count: 0 }, on: {} });\n  const count = useSelector(store, (s) => s.context.count);\n  return <input value={count} onChange={count} />;\n};\n"
+[seeded_errors.expect]
+"6.0" = ["packages/xstate-store-react/src/index.test.tsx(334,31): error TS2322"]
+"7.0" = ["packages/xstate-store-react/src/index.test.tsx(334,31): error TS2322"]
+"7.1" = ["packages/xstate-store-react/src/index.test.tsx(334,31): error TS2322"]
+
+[[seeded_errors]]
+intent = "TS2322: assignment of the wrong type to a property of an immer Draft of the machine context (immerAssign, its arguments AssignArgs of the xstate package)"
+file = "packages/xstate-immer/src/index.ts"
+append = "\nexport const benchSeedImmerAssign = immerAssign<{ count: number }>(({ context }) => {\n  context.count = 'one';\n});\n"
+[seeded_errors.expect]
+"6.0" = ["packages/xstate-immer/src/index.ts(93,3): error TS2322"]
+"7.0" = ["packages/xstate-immer/src/index.ts(93,3): error TS2322"]
+"7.1" = ["packages/xstate-immer/src/index.ts(93,3): error TS2322"]
+
+[[seeded_errors]]
+intent = "TS2344: violated generic constraint of another package in an instantiation expression (useMachine<TMachine extends AnyStateMachine>, AnyStateMachine from xstate)"
+file = "packages/xstate-solid/src/useMachine.ts"
+append = "\nexport type BenchSeedConstraint = typeof useMachine<number>;\n"
+[seeded_errors.expect]
+"6.0" = ["packages/xstate-solid/src/useMachine.ts(25,53): error TS2344"]
+"7.0" = ["packages/xstate-solid/src/useMachine.ts(25,53): error TS2344"]
+"7.1" = ["packages/xstate-solid/src/useMachine.ts(25,53): error TS2344"]
+
+[[seeded_errors]]
+intent = "TS2322: object literal missing required properties of the member that its discriminant selects in a project discriminated union (ReceiverEvent, from ./types.ts); reported against the union, with the missing properties of that member"
+file = "packages/xstate-inspect/src/inspectMachine.ts"
+append = "\nexport const benchSeedReceiverEvent: ReceiverEvent = { type: 'service.register', machine: '' };\n"
+[seeded_errors.expect]
+"6.0" = ["packages/xstate-inspect/src/inspectMachine.ts(106,14): error TS2322"]
+"7.0" = ["packages/xstate-inspect/src/inspectMachine.ts(106,14): error TS2322"]
+"7.1" = ["packages/xstate-inspect/src/inspectMachine.ts(106,14): error TS2322"]
+
+[[seeded_errors]]
+intent = "TS18048: possibly-undefined access under strict null checks (the optional _parent of the Actor class of the xstate package)"
+file = "packages/xstate-vue/src/useMachine.ts"
+append = "\nexport const benchSeedOptionalParent = (actor: Actor<AnyStateMachine>): string =>\n  actor._parent.id;\n"
+[seeded_errors.expect]
+"6.0" = ["packages/xstate-vue/src/useMachine.ts(34,3): error TS18048"]
+"7.0" = ["packages/xstate-vue/src/useMachine.ts(34,3): error TS18048"]
+"7.1" = ["packages/xstate-vue/src/useMachine.ts(34,3): error TS18048"]
