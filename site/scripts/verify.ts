@@ -6,7 +6,8 @@
  *  3. Every internal link and asset (href/src attributes, island props, CSS url()) resolves to a file in dist/
  *     and stays under the configured base path; page links end with a slash.
  *  4. No page shows "NaN", "undefined" or "Infinity" (text and attribute values; script and style bodies excluded).
- *  5. Every HTML page has a <title> and exactly one <h1>.
+ *  5. Every HTML page has a <title> and exactly one <h1>, and links to the legal notice and the privacy policy
+ *     (German law asks for both to be reachable from every page).
  *  6. Run-scoped pages (/<domain>/runs/<run>/, .../compare/, .../<impl>/) exist for every run, and on all of them,
  *     including those of the current default run, no link in <main> leaves the run for a short results route
  *     (/<domain>/, /<domain>/compare/, /<domain>/<impl>/) unless it is marked `data-run-exit`, and every island on
@@ -304,6 +305,9 @@ for (const file of htmlFiles) {
   if (!/<title>[^<]+<\/title>/.test(html)) fail(`${rel(file)} has no <title>`);
   const h1 = (html.match(/<h1[\s>]/g) ?? []).length;
   if (h1 !== 1) fail(`${rel(file)} has ${h1} <h1> elements (expected 1)`);
+
+  for (const legal of [`${base}legal-notice/`, `${base}privacy/`])
+    if (!html.includes(`href="${legal}"`)) fail(`${rel(file)} does not link to ${legal}`);
 }
 
 for (const file of cssFiles) {

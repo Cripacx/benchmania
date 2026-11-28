@@ -1,0 +1,58 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import { getProject } from '../lib/dataset';
+import { operator } from '../lib/legal';
+import { repoPage } from '../lib/model';
+import { href, routes } from '../lib/paths';
+
+const project = getProject();
+---
+
+<BaseLayout title="Legal notice" description={`Who provides the ${project.name} website and how to reach them.`} noindex>
+  <div class="container">
+    <header class="page-head">
+      <Breadcrumbs items={[{ label: 'Home', path: routes.home() }, { label: 'Legal notice' }]} />
+      <h1>Legal notice</h1>
+      <p class="lead">Provider of this website as required by section 18 (1) of the German Interstate Media Treaty (MStV).</p>
+    </header>
+
+    <div class="prose legal-page">
+      <h2>Provider</h2>
+      <p>
+        {operator.name}<br />
+        {operator.street}<br />
+        {operator.postalCode} {operator.city}<br />
+        {operator.country}
+      </p>
+      <p>
+        {project.name} is a private, non-commercial project. It sells nothing, shows no advertising and has no sponsors.
+      </p>
+
+      <h2>Contact</h2>
+      <p>Email: <a href={`mailto:${operator.email}`}>{operator.email}</a></p>
+      <p>
+        Questions about results, methodology or the code are best asked in public, in the project's{' '}
+        <a href={repoPage(project, 'discussions')}>discussions</a> or <a href={repoPage(project, 'issues')}>issues</a>.
+      </p>
+
+      <h2>Links to other websites</h2>
+      <p>
+        This website links to external pages, mainly the project's repository on GitHub. Their content is the
+        responsibility of their providers. Links that turn out to point to unlawful content are removed as soon as that
+        becomes known.
+      </p>
+
+      <p>How this website handles personal data is described in the <a href={href(routes.privacy())}>privacy policy</a>.</p>
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  .legal-page {
+    padding-bottom: clamp(48px, 6vw, 88px);
+  }
+  .legal-page h2:first-child {
+    margin-top: 0;
+  }
+</style>

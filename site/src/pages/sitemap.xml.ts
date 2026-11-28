@@ -4,7 +4,8 @@ import { allDomains } from '../lib/dataset';
 import { absoluteUrl, href, routes } from '../lib/paths';
 
 export const GET: APIRoute = ({ site }) => {
-  const paths = [routes.home(), routes.methodology(), routes.machines(), routes.contribute(), routes.data()];
+  // The legal notice is left out: it is marked noindex, since it carries the operator's postal address.
+  const paths = [routes.home(), routes.methodology(), routes.machines(), routes.contribute(), routes.data(), routes.privacy()];
   for (const d of allDomains()) {
     const id = d.domain.id;
     paths.push(routes.domain(id), routes.compare(id), routes.runs(id));
