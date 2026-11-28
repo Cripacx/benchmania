@@ -57,6 +57,8 @@ export const routes = {
   contribute: (section?: string) => (section ? `/contribute/#${enc(section)}` : '/contribute/'),
   data: () => '/data/',
   dataFile: (file: string) => `/data/${enc(file)}`,
+  legalNotice: () => '/legal-notice/',
+  privacy: () => '/privacy/',
 };
 
 /** Route segments that can never be implementation ids, because pages live there. */

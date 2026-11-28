@@ -1,0 +1,143 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import { getProject } from '../lib/dataset';
+import { operator, privacyUpdated } from '../lib/legal';
+import { licenseUrl } from '../lib/model';
+import { href, routes } from '../lib/paths';
+
+const project = getProject();
+const dataLicense = project.data_license;
+const githubPrivacy = 'https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement';
+---
+
+<BaseLayout title="Privacy policy" description={`How the ${project.name} website handles personal data.`}>
+  <div class="container">
+    <header class="page-head">
+      <Breadcrumbs items={[{ label: 'Home', path: routes.home() }, { label: 'Privacy policy' }]} />
+      <h1>Privacy policy</h1>
+      <p class="lead">
+        This website sets no cookies, runs no analytics or tracking and loads nothing from other servers: its fonts,
+        scripts and styles come from this domain. Personal data is processed only where delivering the pages technically
+        requires it, when you write an email, and when you contribute through GitHub.
+      </p>
+    </header>
+
+    <div class="prose legal-page">
+      <h2>Controller</h2>
+      <p>
+        {operator.name}<br />
+        {operator.street}<br />
+        {operator.postalCode} {operator.city}<br />
+        {operator.country}<br />
+        Email: <a href={`mailto:${operator.email}`}>{operator.email}</a>
+      </p>
+
+      <h2>Hosting on GitHub Pages</h2>
+      <p>
+        This website is served by GitHub Pages, a service of GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco,
+        CA 94107, USA. When you open a page, GitHub processes the data your browser sends with the request, such as your
+        IP address, the date and time, the requested address and information about your browser and device, and keeps it
+        in server log files to deliver the website and to protect it against abuse. The same applies to every other file
+        served from this domain: the dataset downloads, the installers <code>install.sh</code> and
+        <code>install.ps1</code>, and the install guide <code>install.md</code>. The operator receives neither these log
+        files nor any visitor statistics.
+      </p>
+      <p>
+        The legal basis is Art. 6 (1) (f) GDPR; the legitimate interest is delivering the website securely and reliably.
+        The transfer to the USA is based on the European Commission's adequacy decision for the EU-U.S. Data Privacy
+        Framework (Art. 45 GDPR), under which GitHub is certified. How long GitHub keeps the log files, and everything else
+        about its processing, is described in the <a href={githubPrivacy}>GitHub General Privacy Statement</a>.
+      </p>
+
+      <h2>Settings stored in your browser</h2>
+      <p>
+        The theme switch in the header remembers whether you chose the light or the dark appearance, so that the next page
+        opens the same way. It stores that choice in your browser's local storage under the key <code>theme</code>.
+        Nothing is stored until you pick light or dark, switching back to “system” removes the entry, and the value never
+        leaves your device. Storing it is strictly necessary for a function you asked for, so it needs no consent (section 25
+        (2) no. 2 of the German Telecommunications Digital Services Data Protection Act, TDDDG). You can also delete it by clearing this site's data in your browser.
+      </p>
+
+      <h2>Email</h2>
+      <p>
+        If you write to the operator, your email address and your message are used only to answer you. The legal basis is
+        Art. 6 (1) (f) GDPR; the legitimate interest is answering your message. The email is deleted once it is no longer
+        needed for that.
+      </p>
+
+      <h2>Contributions through GitHub</h2>
+      <p>
+        Results, code, questions and proposals reach this project through its <a href={project.repository}>repository on
+        GitHub</a>, as pull requests, issues and discussions. What you post there, including your GitHub user name, is
+        published by GitHub under its own privacy statement.
+      </p>
+      <p>
+        A result bundle describes the machine it was measured on: processor, memory, operating system, kernel and Docker
+        versions, and an identifier hashed from the processor model, the core and thread counts, the memory size, the
+        virtualization and the mainboard's vendor and model. It also holds a label for the machine and the name of the git
+        branch the measurement ran from. It contains no host names, user names or IP addresses. Once merged, bundles are
+        published in the repository and on this website{dataLicense ? <> under <a href={licenseUrl(dataLicense) ?? undefined} rel="license">{dataLicense}</a></> : null}.
+        The label and the branch name are free text, so leave your name out of them if you do not want it published.
+      </p>
+      <p>
+        The legal basis for publishing merged contributions is Art. 6 (1) (f) GDPR; the legitimate interest is publishing
+        the results and code that were submitted for publication. If a published bundle identifies you and you want it
+        removed, write to the operator: it is then removed from this website and from the current files of the repository.
+        Earlier versions remain in the repository's history, and copies that others have already made, such as forks and
+        clones, cannot be withdrawn.
+      </p>
+
+      <h2>The {project.name} command</h2>
+      <p>
+        The command collects no usage data and sends nothing to the project. The installers download the repository from
+        GitHub, and building implementations downloads container images and packages from public registries such as
+        Docker Hub. Those services process your IP address under their own privacy policies.
+      </p>
+
+      <h2>Links to other websites</h2>
+      <p>
+        Links to GitHub, license texts and other websites are plain links. No data goes to those websites until you follow
+        a link; from then on, their own privacy policies apply.
+      </p>
+
+      <h2>Your rights</h2>
+      <p>Under the GDPR you have the right to</p>
+      <ul>
+        <li>access the personal data stored about you (Art. 15),</li>
+        <li>have it corrected (Art. 16) or erased (Art. 17),</li>
+        <li>have its processing restricted (Art. 18), and</li>
+        <li>receive it in a structured, machine-readable format (Art. 20).</li>
+      </ul>
+      <p>
+        <strong>Right to object:</strong> where processing is based on legitimate interests (Art. 6 (1) (f) GDPR), you can
+        object to it at any time on grounds relating to your particular situation (Art. 21 GDPR). An email to the address
+        above is enough.
+      </p>
+      <p>
+        You can also lodge a complaint with a data protection supervisory authority (Art. 77 GDPR), for example the one
+        where you live or the one responsible for the operator, the State Commissioner for Data Protection of Lower Saxony.
+      </p>
+      <p>
+        You are not obliged to provide any personal data, but without the data your browser sends with each request the
+        pages cannot be delivered. There is no automated decision-making or profiling.
+      </p>
+
+      <p class="updated">Last updated: {privacyUpdated}. The provider of this website is named in the <a href={href(routes.legalNotice())}>legal notice</a>.</p>
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  .legal-page {
+    padding-bottom: clamp(48px, 6vw, 88px);
+  }
+  .legal-page h2:first-child {
+    margin-top: 0;
+  }
+  .updated {
+    margin-top: 2.5em;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+</style>
