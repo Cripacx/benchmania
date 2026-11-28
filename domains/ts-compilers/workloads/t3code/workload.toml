@@ -1,0 +1,87 @@
+title = "t3code"
+description = "The client runtime of the t3code monorepo (packages/client-runtime): connection, RPC and state code of a coding-agent app, written with Effect and Effect Schema, checked with the contracts and shared packages it imports."
+repository = "https://github.com/pingdotgg/t3code"
+commit = "9bd1d8009a6b7c50f9dd9458e2bf27d481ff3b43"
+project = "packages/client-runtime" # the compiler runs here; diagnostics are relative to it
+tsconfig = "tsconfig.bench.json"     # tsconfig.json on a copy of the base config without the Effect plugin entry (see prepare.sh)
+
+[expected]
+"6.0" = []
+"7.0" = []
+"7.1" = []
+
+# Seeded errors: see workloads/typeorm/workload.toml. Most of them depend on Effect Schema types declared in
+# @t3tools/contracts, a workspace package that the client runtime imports from its sources. Two of them need the
+# project's strict options: exactOptionalPropertyTypes and noUncheckedIndexedAccess.
+
+[[seeded_errors]]
+intent = "TS2345: Schema.Class constructor called with missing fields (RemoteDpopAccessToken, its fields Schemas of @t3tools/contracts). TypeScript 6.0 reports it as TS2345 (argument not assignable), 7.0 and 7.1 as TS2739 (properties missing), at the same position."
+file = "src/authorization/tokenStore.ts"
+append = "\nexport const benchSeedAccessToken = new RemoteDpopAccessToken({ label: \"bench\", accessToken: \"bench\" });\n"
+[seeded_errors.expect]
+"6.0" = ["src/authorization/tokenStore.ts(40,63): error TS2345"]
+"7.0" = ["src/authorization/tokenStore.ts(40,63): error TS2739"]
+"7.1" = ["src/authorization/tokenStore.ts(40,63): error TS2739"]
+
+[[seeded_errors]]
+intent = "TS2339: property that does not exist on the RPC client type inferred from the RPC group of @t3tools/contracts (WsRpcProtocolClient)"
+file = "src/rpc/protocol.ts"
+append = "\nexport const benchSeedMissingProcedure = (client: WsRpcProtocolClient): unknown =>\n  client.benchMissingProcedure;\n"
+[seeded_errors.expect]
+"6.0" = ["src/rpc/protocol.ts(11,10): error TS2339"]
+"7.0" = ["src/rpc/protocol.ts(11,10): error TS2339"]
+"7.1" = ["src/rpc/protocol.ts(11,10): error TS2339"]
+
+[[seeded_errors]]
+intent = "TS2375: Effect whose success type does not match (fetchRemoteEnvironmentDescriptor, an Effect.fn over ../rpc/http.ts that yields the environment descriptor Schema of @t3tools/contracts; TS2375 rather than TS2322 because that type has optional keys under exactOptionalPropertyTypes)"
+file = "src/environment/descriptor.ts"
+append = "\nexport const benchSeedDescriptorEffect: Effect.Effect<string, never, never> =\n  fetchRemoteEnvironmentDescriptor({ httpBaseUrl: \"http://bench.invalid\" });\n"
+[seeded_errors.expect]
+"6.0" = ["src/environment/descriptor.ts(19,14): error TS2375"]
+"7.0" = ["src/environment/descriptor.ts(19,14): error TS2375"]
+"7.1" = ["src/environment/descriptor.ts(19,14): error TS2375"]
+
+[[seeded_errors]]
+intent = "TS2322: plain string assigned to a branded id of @t3tools/contracts (CommandId, a Schema.brand)"
+file = "src/operations/commands.ts"
+append = "\nexport const benchSeedCommandId: CommandId = \"bench-command\";\n"
+[seeded_errors.expect]
+"6.0" = ["src/operations/commands.ts(1091,14): error TS2322"]
+"7.0" = ["src/operations/commands.ts(1091,14): error TS2322"]
+"7.1" = ["src/operations/commands.ts(1091,14): error TS2322"]
+
+[[seeded_errors]]
+intent = "TS2375: explicit undefined for an optional key under exactOptionalPropertyTypes (AuthClientPresentationMetadata, a Schema.Struct of optionalKey fields in @t3tools/contracts)"
+file = "src/platform/capabilities.ts"
+append = "\nexport const benchSeedPresentationMetadata: AuthClientPresentationMetadata = { label: undefined };\n"
+[seeded_errors.expect]
+"6.0" = ["src/platform/capabilities.ts(82,14): error TS2375"]
+"7.0" = ["src/platform/capabilities.ts(82,14): error TS2375"]
+"7.1" = ["src/platform/capabilities.ts(82,14): error TS2375"]
+
+[[seeded_errors]]
+intent = "TS2532: indexed access that may be undefined under noUncheckedIndexedAccess (an array of RelayEnvironmentStatusResponse of @t3tools/contracts/relay)"
+file = "src/relay/managedRelayState.ts"
+append = "\nexport const benchSeedFirstEndpoint = (\n  responses: ReadonlyArray<RelayEnvironmentStatusResponse>,\n): string => responses[0].endpoint.httpBaseUrl;\n"
+[seeded_errors.expect]
+"6.0" = ["src/relay/managedRelayState.ts(449,14): error TS2532"]
+"7.0" = ["src/relay/managedRelayState.ts(449,14): error TS2532"]
+"7.1" = ["src/relay/managedRelayState.ts(449,14): error TS2532"]
+
+[[seeded_errors]]
+intent = "TS2344: violated generic constraint of a project type (ProjectGroup<TProject extends EnvironmentProject>, from ./models.ts)"
+file = "src/state/projectGrouping.ts"
+append = "\nexport type BenchSeedConstraint = ProjectGroup<number>;\n"
+[seeded_errors.expect]
+"6.0" = ["src/state/projectGrouping.ts(330,48): error TS2344"]
+"7.0" = ["src/state/projectGrouping.ts(330,48): error TS2344"]
+"7.1" = ["src/state/projectGrouping.ts(330,48): error TS2344"]
+
+[[seeded_errors]]
+intent = "TS2420: class that does not implement a project type (VoiceTranscriber, from ./transcription.ts)"
+file = "src/voice-input/controller.ts"
+append = "\nexport class BenchSeedTranscriber implements VoiceTranscriber {}\n"
+[seeded_errors.expect]
+"6.0" = ["src/voice-input/controller.ts(517,14): error TS2420"]
+"7.0" = ["src/voice-input/controller.ts(517,14): error TS2420"]
+"7.1" = ["src/voice-input/controller.ts(517,14): error TS2420"]

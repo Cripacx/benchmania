@@ -2,8 +2,9 @@ id = "ts-compilers"
 title = "TypeScript compilers"
 summary = "The same TypeScript projects, type-checked and compiled by tsc 6, tsc 7 and two experimental Rust ports."
 description = """
-Five compilers check two open-source projects (TypeORM and Excalidraw) at pinned commits: tsc 6.0 (TypeScript \
-on Node.js), tsc 7.0 and the 7.1 beta (Go), and the Rust ports tsrs and tsc-rs, which port TypeScript 7.1 builds. \
+Five compilers check four open-source projects (TypeORM, Excalidraw, the t3code client runtime and XState) at \
+pinned commits: tsc 6.0 (TypeScript on Node.js), tsc 7.0 and the 7.1 beta (Go), and the Rust ports tsrs and tsc-rs, \
+which port TypeScript 7.1 builds. \
 Each tool runs as a user would run it, through the command its npm package installs, in a fresh container \
 without network access, on four cores with default settings and on one core with its single-threaded flag where it has one. A \
 tool is only measured after it reported exactly the diagnostics expected for its TypeScript line on every \
@@ -15,7 +16,7 @@ tracks an earlier 7.1 build, and tsc 6.0 and 7.0 are older lines."""
 # bundle has to stay "example" (the website's dataset tests reject a published domain without a run).
 status = "experimental"
 harness = "harness:CompilerHarness"
-methodology_version = "1"
+methodology_version = "2"
 ranking_note = "Mixed TypeScript revisions: tsc 7.1 (beta) and tsrs declare the same upstream revision, tsc-rs is pinned to an earlier 7.1 build, tsc 6.0 and 7.0 are older lines."
 
 # Limits of every measurement container. The four-core scenarios are pinned to all service CPUs, the one-core
@@ -34,14 +35,15 @@ repetitions = 5   # timed runs per scenario and pass; the median is reported, ev
 warmup = 0
 repetitions = 1
 
-# Index over the four check scenarios (not emit). A tool gets it only with a valid measurement in all four;
+# Index over the eight check scenarios (not emit). A tool gets it only with a valid measurement in all eight;
 # per scenario the fastest median wall time among those tools divided by this tool's, geometric mean of those
 # ratios, times 100.
 [[derived]]
 id = "check_index"
 kind = "geomean_relative"
 metric = "wall_ms"
-scenarios = ["typeorm-check", "typeorm-check-1cpu", "excalidraw-check", "excalidraw-check-1cpu"]
+scenarios = ["typeorm-check", "typeorm-check-1cpu", "excalidraw-check", "excalidraw-check-1cpu",
+             "t3code-check", "t3code-check-1cpu", "xstate-check", "xstate-check-1cpu"]
 
 [[derived]]
 id = "peak_rss_max_mib"
@@ -52,7 +54,7 @@ scenarios = "*"
 [[headline]]
 metric = "check_index"
 label = "Check speed index"
-hint = "For each of four type checks (TypeORM and Excalidraw, on four cores and on one), the fastest median wall time among the tools that have an index divided by this tool's; the index is the geometric mean of those four ratios times 100. 100 means fastest in all four, 50 means twice the fastest time on geometric average. It is relative to the tools of this run, so another set of tools can change it, and it spans different compiler revisions (TypeScript 6.0, 7.0 and 7.1): the like-for-like pair is tsc 7.1 (beta) and tsrs, two packaged implementations with the same declared upstream revision (tsc-rs tracks an earlier 7.1 build)."
+hint = "For each of eight type checks (TypeORM, Excalidraw, t3code and XState, on four cores and on one), the fastest median wall time among the tools that have an index divided by this tool's; the index is the geometric mean of those eight ratios times 100. 100 means fastest in all eight, 50 means twice the fastest time on geometric average. It is relative to the tools of this run, so another set of tools can change it, and it spans different compiler revisions (TypeScript 6.0, 7.0 and 7.1): the like-for-like pair is tsc 7.1 (beta) and tsrs, two packaged implementations with the same declared upstream revision (tsc-rs tracks an earlier 7.1 build)."
 
 [[headline]]
 scenario = "typeorm-check"
@@ -61,10 +63,10 @@ label = "TypeORM check"
 hint = "Median wall time of a type check of the TypeORM project (not incremental, no output), default settings, four cores."
 
 [[headline]]
-scenario = "excalidraw-check"
+scenario = "t3code-check"
 metric = "wall_ms"
-label = "Excalidraw check"
-hint = "Median wall time of a type check of the Excalidraw project (not incremental, no output), default settings, four cores."
+label = "t3code check"
+hint = "Median wall time of a type check of the t3code client runtime (not incremental, no output), default settings, four cores."
 
 [[headline]]
 metric = "peak_rss_max_mib"
@@ -99,13 +101,14 @@ checks = [
 ]
 limitations = [
   "The tools implement different TypeScript revisions (6.0, 7.0 and two builds of 7.1). Only tsc 7.1 (beta) and tsrs declare the same upstream revision; the check speed index spans all of them.",
-  "The correctness gate shows agreement on the diagnostics of two projects and on fifteen seeded errors. It does not show that every tool checks every file or does the same amount of work, so a difference in time is not attributable to the implementation language alone.",
+  "The correctness gate shows agreement on the diagnostics of four projects and on 31 seeded errors. It does not show that every tool checks every file or does the same amount of work, so a difference in time is not attributable to the implementation language alone.",
   "Three of the five tools are not stable releases: tsc 7.1 is a beta, tsrs and tsc-rs are experimental ports.",
   "Every tool runs through the command its npm package installs. For tsc 7, tsrs and tsc-rs that is a launcher that replaces itself with the compiler; its start-up is part of the wall time and of the peak memory.",
-  "Two projects at pinned commits, whole-project checks only: incremental checks, watch mode and editor (language server) use are not measured.",
+  "Four projects at pinned commits, whole-project checks only: incremental checks, watch mode and editor (language server) use are not measured.",
+  "The t3code workload is one package of the monorepo (the client runtime): its server and web app need more heap than tsc 6 gets by default within the memory limit. Its tsconfig drops the Effect language-service plugin entry, because tsc-rs runs that plugin's diagnostics and the other tools ignore it.",
   "Emitted output is verified by the number of files, not by content, and not compared between tools.",
   "Peak memory is that of the largest single process of a command, not a sum over its processes.",
   "The Node.js base image is referenced by tag and the compilers' transitive npm packages are not locked; every result records the image that was measured.",
   "A measurement that carries a quality flag still counts in the medians; the flag is shown next to it.",
 ]
-versions = { "1" = "First methodology of this domain: correctness gate with fifteen seeded errors in every mode and exact exit codes, a fresh container per scenario and pass, one untimed warm-up and five timed runs, verification of every run (also before a steal-time retry), no process left behind." }
+versions = { "1" = "First methodology of this domain: correctness gate with fifteen seeded errors in every mode and exact exit codes, a fresh container per scenario and pass, one untimed warm-up and five timed runs, verification of every run (also before a steal-time retry), no process left behind.", "2" = "Four workloads instead of two: the t3code client runtime and XState join TypeORM and Excalidraw, each with eight seeded errors (31 in all). The check speed index spans the eight check scenarios of the four workloads, so it is not comparable with that of methodology 1; how a run is measured is unchanged." }
