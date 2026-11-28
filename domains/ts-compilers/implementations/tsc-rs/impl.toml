@@ -9,6 +9,7 @@ notes = [
   "Experimental: a port, not the TypeScript team's compiler.",
   "UPSTREAM.md of its repository states that releases 0.4.0 to 0.8.0 are pinned to microsoft/TypeScript@fed0bf24149fb1ed36039212648bafdafc1ea10e (the gitHead of typescript@7.1.0-dev.20261008.1), an earlier 7.1 revision than tsc 7.1 (beta) and tsrs: a comparison with them mixes revision and implementation. The npm package itself only reports version 7.1.0-dev.",
   "Its --fast mode is not measured: it changes what the checker does and only the ports have it.",
+  "Runs with GOPORT_LAUNCH=0, its documented switch for never starting a worker. By default tsc-rs runs the work in a worker copy of itself when it expects 4 KiB pages (transparent huge pages unavailable, or less free memory in 2 MiB blocks than its limit, per /proc/buddyinfo), and exits with the worker's code before the worker has released its memory. The worker is then left behind (a zombie under the container's PID 1), and the time to release the memory is not in the command's wall time. Whether that happens depends on the memory state of the machine; with the switch, tsc-rs does all of its work in the measured process on every machine, like the other tools.",
 ]
 maintainers = []
 
@@ -21,7 +22,7 @@ typescript = "7.1"
 upstream = "microsoft/TypeScript@fed0bf24149fb1ed36039212648bafdafc1ea10e"  # from UPSTREAM.md of the repository, not from the npm package
 repository = "https://github.com/pingdotgg/ts-rust"
 command = ["tsc-rs", "-p", "{tsconfig}", "--incremental", "false", "--composite", "false", "--pretty", "false"]
-env = {}
+env = { GOPORT_LAUNCH = "0" }  # never start a worker that outlives the command (see notes)
 error_exit = 2  # exit code when it reports errors, observed in every mode; a run expecting diagnostics must exit with exactly this
 
 [compiler.modes]
