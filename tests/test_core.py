@@ -1,6 +1,8 @@
 """Unit tests for the engine: units, statistics, CPU layout, load-generator parsing, run rotation."""
 
 import json
+import random
+import statistics
 from pathlib import Path
 
 import pytest
@@ -40,6 +42,34 @@ def test_no_confidence_interval_below_five_values():
 def test_bootstrap_is_deterministic():
     v = [10.0, 11.5, 9.8, 10.4, 10.9]
     assert stats.bootstrap_ci(v) == stats.bootstrap_ci(v)
+
+
+def reference_bootstrap_ci(values, level=0.95, rounds=2000, seed=7):
+    """The bootstrap as every stored interval was computed: fresh picks and a full median for every resample."""
+    if len(values) < stats.MIN_CI_VALUES:
+        return None
+    rng = random.Random(seed)
+    meds = sorted(statistics.median(rng.choices(values, k=len(values))) for _ in range(rounds))
+    a = (1 - level) / 2
+    return [stats.quantile(meds, a), stats.quantile(meds, 1 - a)]
+
+
+def test_bootstrap_matches_the_reference_exactly():
+    """Not approximately: a stored ci95 is checked against a recomputed one, so every bit must stay the same.
+    Odd and even counts, ties, negative and integer values, and other levels, round counts and seeds."""
+    rng = random.Random(1)
+    cases = []
+    for n in (5, 6, 7, 8, 9):
+        for _ in range(30):
+            cases.append([rng.lognormvariate(3, 0.3) for _ in range(n)])
+            cases.append([float(rng.randint(1, 3)) for _ in range(n)])  # many ties
+            cases.append([rng.uniform(-5, 5) for _ in range(n)])
+    cases += [[1, 2, 3, 4, 5], [7, 7, 7, 7, 7], [0.1, 0.2, 0.30000000000000004, 0.3, 0.1]]
+    for v in cases:
+        assert stats.bootstrap_ci(v) == reference_bootstrap_ci(v), v
+    v = cases[0]
+    for kwargs in ({"level": 0.9}, {"rounds": 500}, {"seed": 11}, {"rounds": 1}):
+        assert stats.bootstrap_ci(v, **kwargs) == reference_bootstrap_ci(v, **kwargs), kwargs
 
 
 def test_geomean():
