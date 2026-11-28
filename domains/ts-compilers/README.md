@@ -90,10 +90,17 @@ the measurement. With tsc 7 and tsrs every run starts Node.js first, which then 
 binary (`process.execve`, which the Node.js of the image has; the launchers fall back to a child process
 without it); tsc-rs has a shell script that `exec`s the binary. In all four the compiler ends up as the same
 process the timer started, and no process of the command is left when it returns (the timer checks every run,
-see below). The Node.js version of all images is `[defaults] node` in `domain.toml`; `check` verifies that
-the image has it, and every result records it. The exact command of every mode is in the `[compiler]` table
-of each `impl.toml` and is published with every result, and so is the command line of every measured scenario
-(in the quality data). Common flags: `-p <tsconfig> --incremental false --composite false --pretty false`.
+see below). tsc-rs runs with `GOPORT_LAUNCH=0`, its documented switch for never starting a worker: by default
+it runs the work in a worker copy of itself when it expects 4 KiB pages (transparent huge pages unavailable, or
+less free memory in 2 MiB blocks than its limit, read from `/proc/buddyinfo`) and exits with the worker's code
+before the worker has released its memory. That worker is left behind (a zombie under the container's PID 1,
+which the timer reports), and releasing the memory is not in the wall time. Whether it happens depends on the
+memory state of the machine: the gate passed without it on the reference machine and failed with it on a
+GitHub runner. With the switch, tsc-rs does all of its work in the measured process, like the other tools.
+The Node.js version of all images is `[defaults] node` in `domain.toml`; `check` verifies that the image has
+it, and every result records it. The exact command and environment of every mode are in the `[compiler]`
+table of each `impl.toml` and are published with every result, and so is the command line of every measured
+scenario (in the quality data). Common flags: `-p <tsconfig> --incremental false --composite false --pretty false`.
 
 **How a scenario is measured.** Every scenario of every pass gets a fresh container: no network
 (`--network none`; the functional check verifies that such a container has nothing but loopback), pinned to the
