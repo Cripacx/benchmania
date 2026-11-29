@@ -3,7 +3,7 @@
  * relative differences and repository links. No I/O here, so everything is unit-testable and can be
  * shared by server-rendered pages and client islands.
  */
-import { formatNumber, hasInterval, isNum, MINUS, UNIT_SPACE } from './format';
+import { formatNumber, isNum, MINUS, UNIT_SPACE } from './format';
 import type {
   Better,
   DeclaredComparison,
@@ -87,10 +87,13 @@ export function implementation(domain: DomainData, id: string, run?: Run): Imple
 }
 
 /** Versions as recorded in the run (what was measured), else the current manifest's versions. */
+/**
+ * The versions a run measured (its bundle's manifest snapshot). With a run that recorded none: {} — never today's
+ * manifest, which may name versions the run did not measure. Without a run: the manifest's declared versions.
+ */
 export function measuredVersions(domain: DomainData, id: string, run?: Run): Record<string, string> {
-  const snap = run?.implementations?.[id]?.manifest?.versions;
-  if (snap && Object.keys(snap).length) return snap as Record<string, string>;
-  return implementation(domain, id, run).versions ?? {};
+  if (run) return (run.implementations?.[id]?.manifest?.versions as Record<string, string> | undefined) ?? {};
+  return implementation(domain, id).versions ?? {};
 }
 
 /** "Language · Framework · Variant": the one way a name and its variant read as text. */
@@ -293,7 +296,7 @@ export function rankValue(
   const v = metricValue(run, scenario, metric, impl);
   if (scenario || !v) return v;
   const p = run.derived_per_pass?.[impl]?.[metric];
-  return p ? { m: v.m, lo: p.lo, hi: p.hi, n: p.n } : { m: v.m };
+  return p ? { ...v, lo: p.lo, hi: p.hi, n: p.n } : v;
 }
 
 /** Rank classes of a metric over every implementation of a run (also when only some are shown). */
@@ -989,11 +992,16 @@ export function relativeDiff(value: number | null | undefined, baseline: number 
   return { ratio, tone, text };
 }
 
-/** Whether the confidence intervals of two values overlap; null when either has no interval. */
+/**
+ * Whether the 95 % intervals of two values overlap; null when either has none. The rule of the rank classes
+ * (tieInterval: n ≥ 5, zero width counts), so the compare view and the ranks never disagree. A derived value has an
+ * interval here only when it comes from rankValue (an index with per-pass indices).
+ */
 export function intervalsOverlap(a: Value | null, b: Value | null): boolean | null {
-  if (!a || !b || a.derived || b.derived) return null;
-  if (!hasInterval(a) || !hasInterval(b)) return null;
-  return a.lo <= b.hi && b.lo <= a.hi;
+  const x = tieInterval(a);
+  const y = tieInterval(b);
+  if (!x || !y) return null;
+  return x[0] <= y[1] && y[0] <= x[1];
 }
 
 /**
@@ -1029,7 +1037,10 @@ export function assessDiff(diff: RelativeDiff, a: Value | null, b: Value | null)
       title: `${diff.text} ${diff.tone}; the 95 % intervals of the two medians do not overlap.`,
       observed: false,
     };
-  const why = a?.derived || b?.derived ? 'derived values carry no interval' : 'no 95 % interval (fewer than five passes)';
+  const why =
+    (a?.derived && !tieInterval(a)) || (b?.derived && !tieInterval(b))
+      ? 'this derived value carries no interval'
+      : 'no 95 % interval (fewer than five passes)';
   return {
     tone: diff.tone,
     word: `${diff.tone} (observed)`,

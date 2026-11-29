@@ -119,8 +119,8 @@ separated from**.
   strong evidence of a difference. An overlap is not evidence of equality: two medians can differ by more than
   run-to-run noise and still overlap. The text says "not separated", never "equal". With more than five passes
   the interval is narrower than the range and the 0.8 % figure no longer holds exactly. The criterion still reads
-  the same way and stays conservative, because overlapping 95 % intervals are a stricter condition than a 5 %
-  test.
+  the same way and stays conservative, because requiring two 95 % intervals not to overlap is stricter than a
+  test at 5 %.
 - **The class.** The rank class of an implementation runs from 1 plus the number of implementations separated from
   it and better, to N minus the number separated from it and worse. "2–3" means that places 2 and 3 are both
   compatible with this run, and only a class of one rank ("1") is an established place. The width of a class is
@@ -133,7 +133,8 @@ separated from**.
   for an established place), the explorer, the implementation pages and the highlight cards name the
   implementations a leader is not separated from. Both use the same rule (`report.rank_classes` in Python and
   `rankClasses` in `site/src/lib/model.ts`), and both are tested against the same cases in
-  `tests/fixtures/rank-classes.json`.
+  `tests/fixtures/rank-classes.json`. The compare view calls a difference "better" or "worse" by the same rule,
+  and "95 % intervals overlap" when the two are not separated.
 - **Without an interval no tie is claimed.** A value without an interval (fewer than five passes in which it was
   measured, or a derived value without one such as peak memory) is ranked by its median only. A pair in which
   either value has no interval is ordered by the medians and never called a tie, and the text says that this

@@ -184,7 +184,7 @@ describe('difference labels', () => {
     expect(few.title).toContain('No 95 % interval (fewer than five passes)');
     const derived = assessDiff(relativeDiff(90, 50, 'higher')!, { m: 90, derived: true }, { m: 50, derived: true });
     expect(derived).toMatchObject({ word: 'better (observed)', observed: true });
-    expect(derived.title).toContain('Derived values carry no interval');
+    expect(derived.title).toContain('This derived value carries no interval');
   });
   it('labels close medians by their intervals, not as "same"', () => {
     // 0.02 % apart with tight, separate intervals: a real difference below the displayed precision.

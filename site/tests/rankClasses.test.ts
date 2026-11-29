@@ -1,7 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { leaderboardProps } from '../src/lib/islandProps';
-import { headlineLeader, isClearRank, rankClasses, rankNote, rankText, rankValue, scenarioWinners } from '../src/lib/model';
+import {
+  assessDiff,
+  headlineLeader,
+  isClearRank,
+  measuredVersions,
+  metricValue,
+  rankClasses,
+  rankNote,
+  rankText,
+  rankValue,
+  relativeDiff,
+  scenarioWinners,
+} from '../src/lib/model';
 import type { Better, DomainData, Metric, Run, Value } from '../src/lib/types';
 import { packRun, runSlice, unpackRun } from '../src/lib/view';
 
@@ -95,7 +107,7 @@ describe('rank classes on the website', () => {
   it('rank a derived index by its per-pass interval, which is never displayed as its own', () => {
     const d = fixture();
     const run = d.runs[0]!;
-    expect(rankValue(run, null, 'index', 'a')).toEqual({ m: 50, lo: 48.5, hi: 51.5, n: 5 });
+    expect(rankValue(run, null, 'index', 'a')).toEqual({ m: 50, derived: true, lo: 48.5, hi: 51.5, n: 5 });
     expect(rankValue(run, 'db', 'rps', 'a')).toEqual(run.results.a!.db!.rps); // a scenario value as it is
   });
 
@@ -123,5 +135,32 @@ describe('rank classes on the website', () => {
     const slice = runSlice(fixture().runs[0]!);
     expect(slice.derived_per_pass).toEqual({ a: { index: { lo: 48.5, hi: 51.5, n: 5 } }, b: expect.any(Object), c: expect.any(Object) });
     expect(unpackRun(packRun(slice))).toEqual(slice);
+  });
+});
+
+describe('the compare view and the ranks agree', () => {
+  it('calls a separated index pair better, not an observed difference', () => {
+    const run = fixture().runs[0]!;
+    const diff = relativeDiff(100, 50, 'higher')!;
+    expect(assessDiff(diff, rankValue(run, null, 'index', 'c'), rankValue(run, null, 'index', 'a'))).toMatchObject({
+      tone: 'better',
+      observed: false,
+    });
+    const close = relativeDiff(50.5, 50, 'higher')!;
+    expect(assessDiff(close, rankValue(run, null, 'index', 'b'), rankValue(run, null, 'index', 'a')).word).toBe('95 % intervals overlap');
+    // The displayed value of an index still has no interval of its own.
+    expect(metricValue(run, null, 'index', 'c')).toEqual({ m: 100, derived: true });
+  });
+
+  it('treats five identical passes as an interval, like the ranks', () => {
+    const same = (m: number) => ({ m, lo: m, hi: m, min: m, max: m, n: 5, cv: 0 });
+    expect(assessDiff(relativeDiff(12, 10, 'higher')!, same(12), same(10))).toMatchObject({ tone: 'better', observed: false });
+  });
+
+  it('never shows today\'s versions for a run that recorded none', () => {
+    const d = fixture();
+    (d.implementations[0] as { versions?: Record<string, string> }).versions = { language: '9.9.9' };
+    expect(measuredVersions(d, 'a', d.runs[0])).toEqual({});
+    expect(measuredVersions(d, 'a')).toEqual({ language: '9.9.9' });
   });
 });
