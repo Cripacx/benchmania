@@ -1,0 +1,7 @@
+title = "pip · re-check after a wide change"
+kind = "re-check"
+order = 131
+description = "Re-check of pip after a one-line change of the signature of a function in a module that many other modules import, with the tool's own incremental mechanism after a first, untimed check: from writing the file to the complete result, on four cores. Not part of the cold check speed index."
+workload = "pip"
+change = "wide"
+cpus = 4

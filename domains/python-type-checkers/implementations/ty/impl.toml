@@ -1,0 +1,38 @@
+id = "ty"
+name = "ty (beta)"
+language = "Rust"
+runtime = "native binary (the PyPI wheel)"
+variant = "pre-release"
+category = "tool"
+description = "Astral's type checker, run as `ty check <paths>`. Version 0.0.x: a beta. Re-checks use its watch mode (ty check --watch)."
+notes = [
+  "Beta (0.0.x): Astral describes ty as not yet production-ready; its diagnostics change between releases.",
+  "Runs with --output-format concise (one line per diagnostic instead of the default output with source snippets), so that its diagnostics can be read; the checking is the same.",
+  "Parallel by default. The one-core scenarios set TY_MAX_PARALLELISM=1, its documented limit on parallel tasks.",
+  "Exits 1 on warnings as well (its default; --exit-zero-on-warning would change that).",
+]
+maintainers = []
+
+[versions]
+ty = "0.0.112"
+
+[checker]
+package = "ty"
+installer = "pip"
+format = "ty"
+command = ["ty", "check", "--output-format", "concise", "{paths}"]
+error_exit = 1
+fail_on = ["error", "warning"]   # observed: a warning alone exits 1
+
+[checker.single]
+env = { TY_MAX_PARALLELISM = "1" }
+
+[checker.recheck]
+mechanism = "watch"
+command = ["ty", "check", "--watch", "--output-format", "concise", "{paths}"]
+done = '^(?:Found [\d,]+ diagnostics?|All checks passed!)\s*$'
+note = "ty check --watch re-checks the files related to the changed one and prints the complete result, ending with its summary line"
+
+[build]
+dockerfile = "../../images/tool/Dockerfile"
+context = "../../images/tool"

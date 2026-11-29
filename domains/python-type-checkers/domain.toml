@@ -1,0 +1,140 @@
+id = "python-type-checkers"
+title = "Python type checkers"
+summary = "Python type checkers on real open-source projects: a cold check, and a re-check after a one-line change, which is what an agent's edit-check loop runs."
+description = """
+Eight checkers type-check three open-source projects (httpx, Trio and pip) at pinned commits: mypy, its daemon \
+dmypy, Pyright, basedpyright, ty (beta), Pyrefly, and Zuban in its default and its mypy-compatible mode. Each tool \
+runs as a user would run it, through the command its package installs, with the project's own configuration and \
+otherwise default settings, in a fresh container without network access, on four cores and on one core. \
+Two kinds of numbers that must not be mixed up: a cold check (the whole project, no cache) and a re-check (one \
+line changed after a first check, timed until the complete new result, with each tool's own incremental \
+mechanism: mypy's cache, dmypy's daemon, the watch mode of Pyright, basedpyright, ty and Pyrefly; Zuban has none \
+and checks everything again). The checkers are independent implementations and report different diagnostics on \
+the same code, so a faster checker is not an equivalent one: the gate only shows that each tool finds the same \
+seeded mistakes and is consistent with itself."""
+# A domain without a result bundle stays "example" (the website's dataset tests reject a published domain without
+# a run). Set the real status in the pull request that adds its first result bundle.
+status = "example"
+harness = "harness:CheckerHarness"
+methodology_version = "1"
+ranking_note = "The checkers check different amounts: each reports its own set of diagnostics on the same code, so a faster checker is not doing the same work; the cold check index and the re-check index are separate numbers."
+
+# Limits of every measurement container. The four-core scenarios are pinned to all service CPUs, the one-core
+# scenario to the first of them (a cpuset, no CPU quota on top). Node.js sizes its default heap from the memory
+# limit, so the limit is part of the setup for Pyright and basedpyright.
+[service]
+cpus = 4
+memory = "8g"
+
+[defaults]
+python = "3.13.18"  # Python of every image (python:<version>-slim-trixie): the workloads' environments, the timer, the pip-installed checkers
+node = "24.22.1"    # Node.js of every image, for Pyright (basedpyright brings its own through nodejs-wheel-binaries)
+warmup = 1          # untimed runs first: in a cold scenario a whole check (page cache), in a re-check scenario one change and revert
+repetitions = 5     # timed runs per scenario and pass; the median is reported, every value is kept
+timeout = 600       # seconds one command or one re-check result may take before the run counts as failed
+
+[quick]             # `--quick`: smoke test only, never published
+warmup = 0
+repetitions = 1
+
+# Cold check index over the six cold check scenarios (four cores and one core, three workloads). A tool gets it
+# only with a valid measurement in all six; per scenario the fastest median wall time among those tools divided by
+# this tool's, geometric mean of those ratios, times 100. The re-check scenarios are not part of it.
+[[derived]]
+id = "check_index"
+kind = "geomean_relative"
+metric = "wall_ms"
+scenarios = ["httpx-check", "httpx-check-1cpu", "trio-check", "trio-check-1cpu", "pip-check", "pip-check-1cpu"]
+
+# Re-check index: the same over the six re-check scenarios (a local and a wide change per workload), from the
+# re-check time. A separate number from the cold check index.
+[[derived]]
+id = "recheck_index"
+kind = "geomean_relative"
+metric = "recheck_ms"
+scenarios = ["httpx-recheck-local", "httpx-recheck-wide", "trio-recheck-local", "trio-recheck-wide",
+             "pip-recheck-local", "pip-recheck-wide"]
+
+[[derived]]
+id = "peak_rss_max_mib"
+kind = "max"
+metric = "peak_rss_mib"
+scenarios = ["httpx-check", "httpx-check-1cpu", "trio-check", "trio-check-1cpu", "pip-check", "pip-check-1cpu"]
+
+[[derived]]
+id = "recheck_peak_rss_max_mib"
+kind = "max"
+metric = "peak_rss_mib"
+scenarios = ["httpx-recheck-local", "httpx-recheck-wide", "trio-recheck-local", "trio-recheck-wide",
+             "pip-recheck-local", "pip-recheck-wide"]
+
+[[headline]]
+metric = "check_index"
+label = "Cold check speed index"
+hint = "For each of six cold type checks (httpx, Trio and pip, on four cores and on one), with no cache from an earlier run: the fastest median wall time among the tools that have an index divided by this tool's; the geometric mean of those six ratios times 100. 100 means fastest in all six. Relative to the tools of this run. The tools report different diagnostics on the same code, so the index compares time, not equal work. Not the re-check index."
+
+[[headline]]
+metric = "recheck_index"
+label = "Re-check speed index"
+hint = "For each of six re-checks (a one-line change in a rarely imported module and one in a widely imported module, per project), after a first untimed check: the fastest median time from writing the change to the complete result among the tools that have this index, divided by this tool's; geometric mean times 100. Each tool uses its own incremental mechanism (mypy's cache, dmypy's daemon, a watch mode); Zuban has none and checks everything again. This is the number for an edit-check loop; it is not the cold check index."
+
+[[headline]]
+scenario = "pip-check"
+metric = "wall_ms"
+label = "pip, cold check"
+hint = "Median wall time of a cold type check of pip (about 150,000 lines including its vendored libraries), default settings, four cores, no cache."
+
+[[headline]]
+scenario = "pip-recheck-wide"
+metric = "recheck_ms"
+label = "pip, re-check after a wide change"
+hint = "Median time from writing a changed signature in a module that 57 modules of pip import until the tool printed the complete new result, after a first untimed check, four cores."
+
+[[headline]]
+metric = "peak_rss_max_mib"
+label = "Memory, cold check"
+hint = "Per cold scenario, the median over the timed runs of the largest resident set of any single process of the check (for dmypy, the daemon's included). The headline is the highest such value in any cold scenario."
+
+# Comparisons the website suggests, first one first. Say what is compared and why it is fair or not, never who wins.
+[[compare]]
+title = "mypy: command line and daemon"
+ids = ["mypy", "dmypy"]
+note = "The same package and version: mypy with its incremental cache against its daemon, which keeps the program in memory. The cold scenarios include starting the daemon; the re-check scenarios are where they differ by design."
+
+[[compare]]
+title = "Pyright and its fork basedpyright"
+ids = ["pyright", "basedpyright"]
+note = "basedpyright is built on the same pyright version but checks more rules by default (its \"recommended\" mode) and is installed from PyPI with a bundled Node.js, so the two do not do the same work on the same code."
+
+[[compare]]
+title = "The checkers written in Rust"
+ids = ["ty", "pyrefly", "zuban"]
+note = "Three independent implementations with their own rules and defaults; ty is a beta. They report different diagnostics on the same code (see the baseline error counts). Zuban has no incremental command-line mode, so its re-checks are full checks."
+
+[[compare]]
+title = "mypy and Zuban's mypy mode"
+ids = ["mypy", "zuban-mypy"]
+note = "Zuban's mypy-compatible mode reads the same [tool.mypy] configuration, but it is a separate implementation and reports its own diagnostics, so the two do not do exactly the same work."
+
+# The domain's part of the methodology page: engine-wide rules are described by the website itself.
+[methodology]
+document = "domains/python-type-checkers/README.md"
+roles = { service = "Type checker under test", environment = "", loadgen = "Benchmark runner" }
+checks = [
+  { check = "Cold gate before measuring, per workload and in both CPU modes: the tool runs on the unchanged project without crashing and with an exit code that fits the diagnostics it printed (its baseline, recorded, never prescribed); the one-core mode reports the same diagnostics; on a copy with five seeded errors in five files it reports an error at the file and line of every seed and otherwise exactly its baseline", effect = "Tool is excluded from the run" },
+  { check = "Re-check gate before measuring, per re-check scenario: the first check reports the baseline, the one-line change adds an error at the changed line and changes nothing else, and reverting it gives exactly the baseline again (a stale cache fails here)", effect = "That re-check scenario is not measured; the finding is published as its reason" },
+  { check = "A run (warm-up or timed) reports other diagnostics than the baseline, exits with a code that does not fit them, leaves a process behind, or gives no complete result within the timeout", effect = "Not a measurement: the scenario stays unmeasured in that pass, with the reason in its quality flags" },
+]
+limitations = [
+  "The checkers are independent implementations with different rules and defaults: on the same project their numbers of diagnostics differ widely (published per tool as baseline errors and warnings). A faster checker is not doing the same work, and fewer diagnostics do not mean better code or a better checker.",
+  "The cold check index and the re-check index are separate numbers: the first is a whole check without a cache, the second the time until the result after a one-line change with the tool's own incremental mechanism. One does not predict the other.",
+  "The gate shows that every tool reports 15 seeded errors at the right file and line, stays consistent with itself after changes and reverts, and exits as it should. It does not show that the tools check the same code, find the same real errors, or that a diagnostic of the baseline is right.",
+  "Re-check mechanisms differ: mypy re-runs with its cache, dmypy keeps a daemon, Pyright, basedpyright, ty and Pyrefly keep a watch process (Pyrefly's is documented as experimental), Zuban has no incremental command-line mode and checks everything again (flagged on every such measurement). Language servers (LSP), which editors use, are not measured.",
+  "A watch-mode re-check includes the tool's own file-watching delay; the change is written in place, as VS Code and coding agents save (Pyrefly's watch mode gives wrong results when a file is replaced by renaming, see the README).",
+  "Peak memory in a re-check scenario includes the daemon's or watch process's peak over its whole life, its first full check included.",
+  "Three projects at pinned commits, each tool with the project's own configuration where it reads one (Pyrefly imports the mypy settings when it has none of its own), otherwise its defaults.",
+  "ty is a beta (0.0.x) and Zuban is at 0.x. Pyright is installed from npm, the other tools from PyPI; their own transitive dependencies are not locked (the workloads' dependencies are). Every result records the image that was measured.",
+  "Peak memory is that of the largest single process of a command (or the daemon or watch process), not a sum over processes.",
+  "A measurement that carries a quality flag still counts in the medians; the flag is shown next to it.",
+]
+versions = { "1" = "First methodology of this domain: three workloads, cold checks on four cores and one core, re-checks after a local and a wide one-line change with each tool's own incremental mechanism, a gate of five seeded errors per workload, a fresh container per scenario and pass, one untimed warm-up and five timed runs, verification of every run." }

@@ -1,0 +1,36 @@
+id = "zuban"
+name = "Zuban"
+language = "Rust"
+runtime = "native binary (the PyPI wheel)"
+variant = "pre-release"
+category = "tool"
+description = "A type checker that aims at mypy compatibility, run as `zuban check <paths>`, its default command (its help: \"The default mode is not mypy-compatible\"). Zuban has no incremental command-line mode: a re-check is a full check."
+notes = [
+  "Version 0.x.",
+  "zuban check is the package's default command; its mypy-compatible mode (zuban mypy) is the implementation zuban-mypy.",
+  "Re-check scenarios: no incremental mode on the command line (its incremental analysis is in its language server, zuban server, which this domain does not measure), so every re-check is a full check, flagged as such.",
+  "Has no thread setting: the one-core scenarios run the same command.",
+]
+maintainers = []
+
+[versions]
+zuban = "0.11.1"
+
+[checker]
+package = "zuban"
+installer = "pip"
+format = "mypy"
+command = ["zuban", "check", "{paths}"]
+error_exit = 1
+fail_on = ["error"]
+
+[checker.single]
+note = "no thread setting: the same command"
+
+[checker.recheck]
+mechanism = "full"
+note = "no incremental mode, full re-check"
+
+[build]
+dockerfile = "../../images/tool/Dockerfile"
+context = "../../images/tool"

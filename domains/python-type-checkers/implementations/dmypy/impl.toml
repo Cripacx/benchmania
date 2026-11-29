@@ -1,0 +1,37 @@
+id = "dmypy"
+name = "mypy daemon (dmypy)"
+language = "Python"
+runtime = "CPython 3.13, compiled with mypyc (the mypy wheel on PyPI)"
+variant = "stable"
+category = "tool"
+description = "mypy's daemon, which keeps the program in memory between checks, run as `dmypy run -- <paths>` (the documented one-step command: it starts the daemon if needed and checks). Same package and version as mypy."
+notes = [
+  "Cold scenarios: dmypy run with no daemon and no cache, so the daemon's start and a full check; the daemon is stopped (dmypy stop) after every run, outside the timed window. Its CPU time and peak memory count, although the client does not wait for it.",
+  "Re-check scenarios: the daemon started by the first, untimed dmypy run serves every later dmypy run; time and CPU are the client's plus what the daemon used meanwhile, and the peak memory includes the daemon's over its whole life.",
+  "Runs with --python-executable for the same reason as mypy.",
+]
+maintainers = []
+
+[versions]
+mypy = "2.4.1"
+
+[checker]
+package = "mypy"
+installer = "pip"
+format = "mypy"
+command = ["dmypy", "run", "--", "--python-executable", "{python}", "{paths}"]
+stop = ["dmypy", "stop"]
+error_exit = 1
+fail_on = ["error"]
+cache = [".mypy_cache", ".dmypy.json"]
+
+[checker.single]
+note = "no thread setting: the same command"
+
+[checker.recheck]
+mechanism = "daemon"
+note = "dmypy run again: the running daemon re-checks with its fine-grained dependency information"
+
+[build]
+dockerfile = "../../images/tool/Dockerfile"
+context = "../../images/tool"
