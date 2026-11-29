@@ -62,6 +62,12 @@ and does not prove who ran it.
 
 ### Bumping pinned versions
 
+The **Upstream versions** workflow (`.github/workflows/versions.yml`, weekly and on demand) runs
+`python3 tools/check_versions.py` and keeps one issue up to date with the pins that have a newer stable release:
+Docker Hub base images, exact npm and PyPI pins, the npm package of each compiler and the latest GitHub release of
+its repository. It separates a newer release in the same major.minor line from a newer line. Run the script
+locally for the same report; it is the only thing that asks the registries, `publish` and the website never do.
+
 - **Implementation dependencies.** Change the version in the implementation's manifest (`go.mod`,
   `Cargo.toml`, `package.json`, `requirements.in`, `mix.exs`), then run
   `python3 tools/update_lockfiles.py <implementation-id>` on a machine with Docker; it regenerates the
