@@ -1,0 +1,7 @@
+title = "pip · check"
+kind = "check"
+order = 30
+description = "Cold type check of the pip project with the tool's default settings on four cores: no cache from an earlier run (removed before every run), the whole project checked from scratch."
+workload = "pip"
+mode = "default"
+cpus = 4

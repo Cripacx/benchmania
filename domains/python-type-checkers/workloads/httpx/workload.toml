@@ -1,0 +1,58 @@
+title = "httpx"
+description = "An HTTP client library for Python with sync and async APIs: a small, fully annotated code base that depends on httpcore and anyio."
+repository = "https://github.com/encode/httpx"
+commit = "e347fb5e93b91f7cf63a575f595f33db8d90fe20"
+paths = ["httpx"]  # the package, as `mypy httpx` checks it; the project's [tool.mypy] has no `files`
+
+# Seeded errors: appended to the end of their file (so no line above moves), each in a file of its own, each
+# a mistake that every type checker that follows the typing specification reports as an error. `line` is the
+# line the error is reported on. Each one depends on a type declared in another module, one on a type of an
+# installed dependency (httpcore), so a tool that does not resolve imports or the environment misses it.
+
+[[seeded_errors]]
+intent = "too many positional arguments: the constructor of Client (from ._client) takes keyword arguments only"
+file = "httpx/_api.py"
+line = 440
+append = "\nbenchseed_client = Client(None)\n"
+
+[[seeded_errors]]
+intent = "attribute that does not exist on an instance of a project class (URL, from ._urls)"
+file = "httpx/_models.py"
+line = 1279
+append = "\nbenchseed_url = URL(\"https://example.org\").benchseed_missing\n"
+
+[[seeded_errors]]
+intent = "returned value of another type than the declared return type (Headers from ._models where URL from ._urls is declared)"
+file = "httpx/_config.py"
+line = 250
+append = "\ndef benchseed_config() -> URL: return Headers()\n"
+
+[[seeded_errors]]
+intent = "argument of the wrong type to a project function (to_bytes from ._utils takes str | bytes)"
+file = "httpx/_auth.py"
+line = 350
+append = "\nbenchseed_bytes = to_bytes(1)\n"
+
+[[seeded_errors]]
+intent = "assignment to an annotated variable of a value of another type, from an installed dependency (httpcore.ConnectionPool)"
+file = "httpx/_transports/default.py"
+line = 408
+append = "\nbenchseed_pool: int = httpcore.ConnectionPool()\n"
+
+# Re-check changes: one line replaced in place (no line moves), each introducing one error that every checker
+# reports on that line. The re-check scenarios time the check after the change; reverting it must bring back
+# exactly the diagnostics of the unchanged project.
+
+[recheck.local]
+intent = "a statement in the body of WSGITransport.handle_request (a module only httpx._transports imports): a str assigned to an int variable; no signature changes"
+file = "httpx/_transports/wsgi.py"
+line = 94
+old = ""
+new = "        benchseed_port: int = request.url.host"
+
+[recheck.wide]
+intent = "the signature of primitive_value_to_str in httpx._utils, which six modules of the package import: a new optional parameter whose default does not match its type"
+file = "httpx/_utils.py"
+line = 15
+old = "def primitive_value_to_str(value: PrimitiveData) -> str:"
+new = "def primitive_value_to_str(value: PrimitiveData, benchseed: int = \"x\") -> str:"

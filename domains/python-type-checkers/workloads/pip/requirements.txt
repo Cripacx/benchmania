@@ -1,0 +1,1 @@
+# pip vendors its dependencies (src/pip/_vendor): the environment has no packages.

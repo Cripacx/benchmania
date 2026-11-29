@@ -1,0 +1,121 @@
+# Metric registry of the python-type-checkers domain. Every value is the median of the timed runs of one pass;
+# the raw values of every run are in the quality data of the result bundle. Cold check scenarios report wall_ms,
+# re-check scenarios recheck_ms: two different measurements, named apart on purpose.
+
+[wall_ms]
+label = "Cold check time"
+unit = "ms"
+better = "lower"
+group = "time"
+decimals = 0
+visibility = "primary"
+description = "Cold check scenarios: time from spawning the tool's command until it exited, measured inside the container with a monotonic clock (docker exec is not included), with no cache from an earlier run. Not a re-check time."
+
+[recheck_ms]
+label = "Re-check time"
+unit = "ms"
+better = "lower"
+group = "time"
+decimals = 0
+visibility = "primary"
+description = "Re-check scenarios: time from writing a one-line change, after a first untimed check, until the tool's complete new result. With a cache or a daemon (mypy, dmypy) and for a tool without incremental mode (Zuban, a full check) the time of the command run after the change; with a watch mode from writing the file until the line that ends the new result was read, the tool's file-watching delay included. Not a cold check time."
+
+[cpu_ms]
+label = "CPU time"
+unit = "ms"
+better = "lower"
+group = "cpu"
+decimals = 0
+visibility = "primary"
+description = "Cold check scenarios: user plus system CPU time of the command and every process it started and waited for (from wait4), all threads included; for dmypy also its daemon's."
+
+[recheck_cpu_ms]
+label = "Re-check CPU time"
+unit = "ms"
+better = "lower"
+group = "cpu"
+decimals = 0
+visibility = "secondary"
+description = "Re-check scenarios: user plus system CPU time used for the re-check: the command's (from wait4) plus what a daemon used meanwhile, or for a watch mode what the processes in the container used between writing the change and the end of the result (from /proc, in clock ticks of 10 ms)."
+
+[peak_rss_mib]
+label = "Peak memory"
+unit = "MiB"
+better = "lower"
+group = "memory"
+decimals = 0
+visibility = "primary"
+description = "Median over the timed runs of the largest peak resident set size of any single process: in a cold check of the command and the processes it waited for (ru_maxrss from wait4; for dmypy also its daemon's VmHWM). In a re-check scenario the larger of the command's and of the daemon's or watch process's peak (VmHWM) over its whole life, its first full check included. A maximum over processes, not a sum."
+
+[parallelism]
+label = "Parallelism"
+unit = "cores"
+better = "neutral"
+group = "cpu"
+decimals = 2
+visibility = "diagnostic"
+description = "Cold check scenarios: CPU time divided by wall time, how many cores the tool kept busy on average. Neither higher nor lower is better on its own."
+
+[first_check_ms]
+label = "First check before the re-checks"
+unit = "ms"
+better = "lower"
+group = "time"
+decimals = 0
+visibility = "diagnostic"
+description = "Re-check scenarios: the time of the first, untimed check that fills the cache or starts the daemon or watch process (for a watch mode until its first complete result). One value per pass, from a different procedure than the cold check time; for orientation only."
+
+[baseline_errors]
+label = "Errors on the unchanged project"
+unit = "diagnostics"
+better = "neutral"
+group = "diagnostics"
+decimals = 0
+visibility = "diagnostic"
+description = "Number of error diagnostics the tool reports on the unchanged project with the project's configuration (its baseline). The tools check different rules, so the numbers differ widely and are not a quality ranking: fewer errors do not mean a better checker."
+
+[baseline_warnings]
+label = "Warnings on the unchanged project"
+unit = "diagnostics"
+better = "neutral"
+group = "diagnostics"
+decimals = 0
+visibility = "diagnostic"
+description = "Number of warning diagnostics the tool reports on the unchanged project (its baseline). Not a quality ranking."
+
+# Summary metrics in the order the website lists them: the indexes first, as in the headlines.
+[check_index]
+label = "Cold check speed index"
+unit = "index"
+better = "higher"
+group = "summary"
+decimals = 1
+visibility = "primary"
+description = "Per cold check scenario, the fastest median wall time among the tools that have an index divided by this tool's; the geometric mean of those ratios over the six cold check scenarios, times 100 (100 = fastest in all six). Relative to the tools of the run. The tools report different diagnostics on the same code: the index compares time, not equal work. A separate number from the re-check index."
+
+[recheck_index]
+label = "Re-check speed index"
+unit = "index"
+better = "higher"
+group = "summary"
+decimals = 1
+visibility = "primary"
+description = "Per re-check scenario, the fastest median re-check time among the tools that have this index divided by this tool's; the geometric mean over the six re-check scenarios, times 100. Each tool uses its own incremental mechanism; Zuban checks everything again. A separate number from the cold check index."
+
+[peak_rss_max_mib]
+label = "Peak memory, any cold check"
+unit = "MiB"
+better = "lower"
+group = "summary"
+decimals = 0
+visibility = "primary"
+description = "The highest peak memory (the per-scenario median of the largest single-process resident set) in any cold check scenario."
+
+[recheck_peak_rss_max_mib]
+label = "Peak memory, any re-check"
+unit = "MiB"
+better = "lower"
+group = "summary"
+decimals = 0
+visibility = "secondary"
+description = "The highest peak memory in any re-check scenario, a daemon's or watch process's peak over its whole life included."

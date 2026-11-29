@@ -1,0 +1,7 @@
+title = "pip · check on one core"
+kind = "check"
+order = 31
+description = "The same cold check of pip on one core, with the tool's single-threaded setting where it has one (ty: TY_MAX_PARALLELISM=1, pyrefly: --threads 1); the others run unchanged."
+workload = "pip"
+mode = "single"
+cpus = 1

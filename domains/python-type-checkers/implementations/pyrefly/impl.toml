@@ -1,0 +1,38 @@
+id = "pyrefly"
+name = "Pyrefly"
+language = "Rust"
+runtime = "native binary (the PyPI wheel)"
+variant = "stable"
+category = "tool"
+description = "Meta's type checker, run as `pyrefly check <paths>`. Without a pyrefly configuration it uses settings it imports from the project's [tool.mypy] (it says so on every run). Re-checks use its watch mode, which its help calls highly experimental."
+notes = [
+  "Runs with --output-format min-text (one line per diagnostic instead of the default output with source snippets), so that its diagnostics can be read; the checking is the same.",
+  "Parallel by default. The one-core scenarios add --threads 1 (\"sequential execution without any parallelism\").",
+  "pyrefly check --watch is documented as highly experimental (pyrefly check --help).",
+  "Without its own configuration it imports the project's mypy settings (httpx and pip have [tool.mypy], Trio [tool.mypy] and [tool.pyright]).",
+]
+maintainers = []
+
+[versions]
+pyrefly = "1.5.0"
+
+[checker]
+package = "pyrefly"
+installer = "pip"
+format = "pyrefly"
+command = ["pyrefly", "check", "--output-format", "min-text", "{paths}"]
+error_exit = 1
+fail_on = ["error"]   # observed: warnings alone exit 0
+
+[checker.single]
+args = ["--threads", "1"]
+
+[checker.recheck]
+mechanism = "watch"
+command = ["pyrefly", "check", "--watch", "--output-format", "min-text", "{paths}"]
+done = '^\s*INFO \d+ errors?\b'
+note = "pyrefly check --watch (experimental) prints the complete result after every change, ending with its INFO summary line"
+
+[build]
+dockerfile = "../../images/tool/Dockerfile"
+context = "../../images/tool"

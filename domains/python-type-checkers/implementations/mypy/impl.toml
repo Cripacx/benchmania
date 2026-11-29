@@ -1,0 +1,38 @@
+id = "mypy"
+name = "mypy"
+language = "Python"
+runtime = "CPython 3.13, compiled with mypyc (the wheel on PyPI)"
+variant = "stable"
+category = "tool"
+description = "The reference type checker of the Python typing specification's original authors, run as `mypy <paths>` with the project's [tool.mypy] configuration. Re-checks use its default incremental cache (.mypy_cache)."
+notes = [
+  "Runs with --python-executable pointing at the workload's environment: mypy, installed in its own environment as here, does not use an activated virtual environment by itself (without the flag it reports the project's dependencies as missing).",
+  "Checks in one process by default; --num-workers (parallel worker processes) is opt-in and not used, so the one-core scenarios run the same command.",
+  "Cold runs start without .mypy_cache (removed before every run). Writing the cache is part of every cold run, as it is for a user.",
+]
+maintainers = []
+
+[versions]
+mypy = "2.4.1"
+
+# How the harness runs it (published with every result). {paths} becomes the workload's paths, {python} the
+# interpreter of its environment.
+[checker]
+package = "mypy"
+installer = "pip"
+format = "mypy"
+command = ["mypy", "--python-executable", "{python}", "{paths}"]
+error_exit = 1     # exit code when it reports errors, observed; 0 when it reports none
+fail_on = ["error"]
+cache = [".mypy_cache"]
+
+[checker.single]
+note = "no thread setting in the default mode: the same command"
+
+[checker.recheck]
+mechanism = "cache"
+note = "the command again: it reads .mypy_cache from the previous run and re-checks the modules whose source or interface dependencies changed"
+
+[build]
+dockerfile = "../../images/tool/Dockerfile"
+context = "../../images/tool"

@@ -1,0 +1,19 @@
+# The runtime dependencies of httpx with all its extras (brotli, cli, http2, socks, zstd), resolved for Python 3.13 and pinned.
+# The package itself is not installed: the checkers find it in the checkout.
+anyio==4.16.0
+brotli==1.2.1
+certifi==2026.11.20
+click==8.5.1
+h11==0.16.0
+h2==4.4.1
+hpack==4.2.0
+httpcore==1.0.9
+hyperframe==6.1.0
+idna==3.20
+markdown-it-py==4.3.0
+mdurl==0.1.2
+Pygments==2.21.0
+rich==14.3.4
+socksio==1.0.0
+typing_extensions==4.16.0
+zstandard==0.25.0

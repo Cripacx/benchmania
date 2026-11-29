@@ -1,0 +1,7 @@
+title = "httpx · check"
+kind = "check"
+order = 10
+description = "Cold type check of the httpx project with the tool's default settings on four cores: no cache from an earlier run (removed before every run), the whole project checked from scratch."
+workload = "httpx"
+mode = "default"
+cpus = 4

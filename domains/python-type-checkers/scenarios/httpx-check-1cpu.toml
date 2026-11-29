@@ -1,0 +1,7 @@
+title = "httpx · check on one core"
+kind = "check"
+order = 11
+description = "The same cold check of httpx on one core, with the tool's single-threaded setting where it has one (ty: TY_MAX_PARALLELISM=1, pyrefly: --threads 1); the others run unchanged."
+workload = "httpx"
+mode = "single"
+cpus = 1

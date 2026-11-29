@@ -1,0 +1,7 @@
+title = "pip · re-check after a local change"
+kind = "re-check"
+order = 130
+description = "Re-check of pip after a one-line change in the body of a function in a module that hardly any other module imports (its signature stays the same), with the tool's own incremental mechanism after a first, untimed check: from writing the file to the complete result, on four cores. Not part of the cold check speed index."
+workload = "pip"
+change = "local"
+cpus = 4

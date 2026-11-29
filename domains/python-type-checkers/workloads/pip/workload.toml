@@ -1,0 +1,55 @@
+title = "pip"
+description = "The Python package installer, with the libraries it vendors (requests, urllib3, rich, packaging, resolvelib and more) in its source tree: the largest workload, without any installed dependency."
+repository = "https://github.com/pypa/pip"
+commit = "5b4d45102eb54ceb77740f83c80ef09017565a67"
+paths = ["src/pip"]  # the package, vendored libraries included; the project's [tool.mypy] ignores errors in pip._vendor, the other tools report them
+
+# Seeded errors: see workloads/httpx/workload.toml. Spread over pip._internal, none in pip._vendor (the
+# project's mypy configuration ignores errors there) or in pip._internal.utils._jaraco_text (likewise). One
+# depends on a type of a vendored library, which plays the part an installed dependency plays elsewhere.
+
+[[seeded_errors]]
+intent = "attribute that does not exist on an instance of a project class (Hashes, from pip._internal.utils.hashes)"
+file = "src/pip/_internal/models/link.py"
+line = 659
+append = "\nbenchseed_hashes = Hashes().benchseed_missing\n"
+
+[[seeded_errors]]
+intent = "too many arguments: get_locale_encoding from pip._internal.utils.compat takes none"
+file = "src/pip/_internal/req/req_file.py"
+line = 624
+append = "\nbenchseed_encoding = get_locale_encoding(1)\n"
+
+[[seeded_errors]]
+intent = "assignment to an annotated variable of a value of another type, from a vendored library without annotations (pip._vendor.requests.Session where int is declared)"
+file = "src/pip/_internal/network/session.py"
+line = 557
+append = "\nbenchseed_session: int = requests.Session()\n"
+
+[[seeded_errors]]
+intent = "returned value of another type than the declared return type (Wheel from pip._internal.models.wheel where Link from pip._internal.models.link is declared)"
+file = "src/pip/_internal/resolution/resolvelib/factory.py"
+line = 903
+append = "\ndef benchseed_factory() -> Link: return Wheel(\"benchseed-1.0-py3-none-any.whl\")\n"
+
+[[seeded_errors]]
+intent = "argument of the wrong type to a project function (normalize_path from pip._internal.utils.misc takes a str)"
+file = "src/pip/_internal/cli/base_command.py"
+line = 264
+append = "\nbenchseed_path = normalize_path(1)\n"
+
+# Re-check changes: see workloads/httpx/workload.toml.
+
+[recheck.local]
+intent = "a statement in the body of InspectCommand._dist_to_dict in pip._internal.commands.inspect (loaded by name, imported by no module): a comment replaced by a str assigned to an int variable; no signature changes"
+file = "src/pip/_internal/commands/inspect.py"
+line = 88
+old = "        # installer"
+new = "        benchseed_installer: int = dist.installer"
+
+[recheck.wide]
+intent = "the signature of display_path in pip._internal.utils.misc, which 57 modules import: a new optional parameter whose default does not match its type"
+file = "src/pip/_internal/utils/misc.py"
+line = 228
+old = "def display_path(path: str) -> str:"
+new = "def display_path(path: str, benchseed: int = \"x\") -> str:"

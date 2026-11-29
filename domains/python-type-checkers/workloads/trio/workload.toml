@@ -1,0 +1,55 @@
+title = "Trio"
+description = "An async concurrency library (structured concurrency, its own event loop, sockets, TLS, subprocesses): a strictly annotated code base whose tests live inside the package, with attrs and outcome as dependencies."
+repository = "https://github.com/python-trio/trio"
+commit = "bd665af6318324795d239164131517fea7a919bb"
+paths = ["src/trio"]  # the package with its tests, the first of the `files` of the project's [tool.mypy] (the other is the Sphinx configuration)
+
+# Seeded errors: see workloads/httpx/workload.toml. Spread over the package, its core, its testing helpers and
+# the tests of both; none in a module that only one platform reaches (the checkers treat the rest of a file after
+# `assert sys.platform == "win32"` as unreachable and report nothing in it).
+
+[[seeded_errors]]
+intent = "assignment to an annotated variable of a value of another type, from an installed dependency (outcome.Value[int] where str is declared)"
+file = "src/trio/_channel.py"
+line = 654
+append = "\nbenchseed_value: str = Value(1)\n"
+
+[[seeded_errors]]
+intent = "too many arguments: current_time, re-exported by trio._core from a generated module, takes none"
+file = "src/trio/_core/_parking_lot.py"
+line = 319
+append = "\nbenchseed_now = _core.current_time(1)\n"
+
+[[seeded_errors]]
+intent = "attribute that does not exist on a project class (StapledStream, an attrs class from trio._highlevel_generic)"
+file = "src/trio/testing/_memory_streams.py"
+line = 635
+append = "\nbenchseed_stapled = StapledStream.benchseed_missing\n"
+
+[[seeded_errors]]
+intent = "returned value of another type than the declared return type (Event where Lock is declared, both from the star import of trio._sync)"
+file = "src/trio/_tests/test_sync.py"
+line = 734
+append = "\ndef benchseed_sync() -> Lock: return Event()\n"
+
+[[seeded_errors]]
+intent = "assignment to an annotated variable of a value of another type, through an absolute import of the package (trio.lowlevel.RunVar where int is declared)"
+file = "src/trio/_core/_tests/test_local.py"
+line = 120
+append = "\nbenchseed_var: int = RunVar(\"benchseed\")\n"
+
+# Re-check changes: see workloads/httpx/workload.toml.
+
+[recheck.local]
+intent = "a statement in the body of open_ssl_over_tcp_stream in trio._highlevel_ssl_helpers (imported by the package's __init__ only): an int assigned to a str variable; no signature changes"
+file = "src/trio/_highlevel_ssl_helpers.py"
+line = 68
+old = ""
+new = "        benchseed_port: str = port"
+
+[recheck.wide]
+intent = "the signature of is_main_thread in trio._util, which 32 modules of the package import: a new optional parameter whose default does not match its type"
+file = "src/trio/_util.py"
+line = 46
+old = "def is_main_thread() -> bool:"
+new = "def is_main_thread(benchseed: int = \"x\") -> bool:"

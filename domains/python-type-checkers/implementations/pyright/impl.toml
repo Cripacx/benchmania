@@ -1,0 +1,37 @@
+id = "pyright"
+name = "Pyright"
+language = "TypeScript"
+runtime = "Node.js 24 (the npm package)"
+variant = "stable"
+category = "tool"
+description = "Microsoft's type checker (the engine of Pylance), run as `pyright <paths>` from its npm package, with the project's [tool.pyright] configuration where it has one. Re-checks use its watch mode (--watch)."
+notes = [
+  "Checks on one thread by default; --threads (parallel checking) is opt-in and not used, so the one-core scenarios run the same command. Node.js still runs garbage collection and compilation on helper threads.",
+  "Finds the workload's environment through the activated virtual environment (the python on PATH).",
+  "Installed from npm, its primary distribution; the PyPI package of the same name downloads the npm package when first run, which a container without network cannot do.",
+]
+maintainers = []
+
+[versions]
+pyright = "1.1.414"
+
+[checker]
+package = "pyright"
+installer = "npm"
+format = "pyright"
+command = ["pyright", "{paths}"]
+error_exit = 1
+fail_on = ["error"]   # warnings alone exit 0
+
+[checker.single]
+note = "single-threaded by default: the same command"
+
+[checker.recheck]
+mechanism = "watch"
+command = ["pyright", "--watch", "{paths}"]
+done = '^\d+ errors?, \d+ warnings?, \d+ informations?\s*$'
+note = "pyright --watch prints the complete result after every change, ending with its summary line"
+
+[build]
+dockerfile = "../../images/tool/Dockerfile"
+context = "../../images/tool"
