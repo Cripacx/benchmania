@@ -14,7 +14,9 @@ import {
   metricOrFallback,
   metricValue,
   missingValue,
-  rankMap,
+  rankNote,
+  rankText,
+  runRankClasses,
   scenarioKindLabel,
   scenarioParams,
   sortIdsBy,
@@ -134,8 +136,9 @@ export function Explorer(props: Props) {
   const visibleImpls = selected ? impls.filter((i) => selected.includes(i.id)) : impls;
 
   const value = (id: string) => metricValue(run, scenarioKey, metric, id);
+  // Rank classes over every implementation of the run, by the same rule as the Markdown (rankClasses).
   const ranks = useMemo(
-    () => rankMap(impls.map((i) => ({ id: i.id, value: metricValue(run, scenarioKey, metric, i.id)?.m ?? null })), m.better),
+    () => runRankClasses(impls.map((i) => i.id), run, scenarioKey, metric, m.better),
     [impls, run, scenarioKey, metric, m.better],
   );
   const order = sortIdsBy(
@@ -144,6 +147,10 @@ export function Explorer(props: Props) {
     m.better,
   );
   const implById = new Map(impls.map((i) => [i.id, i]));
+  const labelOf = (id: string) => {
+    const i = implById.get(id);
+    return i ? implLabel(i) : id;
+  };
   const data: BarDatum[] = order.map((id) => {
     const impl = implById.get(id)!;
     return {
@@ -155,14 +162,11 @@ export function Explorer(props: Props) {
       value: value(id),
       flags: valueFlagNote(ctx, flags, id, scenarioKey, metric),
       missing: missingValue(run, id, scenarioKey, metric),
-      rank: ranks.get(id) ?? null,
+      rank: rankText(ranks.get(id)),
+      rankNote: rankNote(ranks.get(id), labelOf),
     };
   });
   const measuredCount = data.filter((d) => d.value).length;
-  const labelOf = (id: string) => {
-    const i = implById.get(id);
-    return i ? implLabel(i) : id;
-  };
   const withheld = scenarioKey ? [] : withheldLines(run, order, metric, labelOf, undefined, visibleImpls.length === impls.length);
   const anyInterval = data.some((d) => hasInterval(d.value));
   const maxN = data.reduce((acc, d) => Math.max(acc, d.value?.n ?? 0), 0);
@@ -480,7 +484,9 @@ function ResultTable({ data, metric }: { data: BarDatum[]; metric: Metric }) {
             const v = d.value;
             return (
               <tr key={d.id}>
-                <td class="r muted">{d.rank ?? '–'}</td>
+                <td class="r muted nowrap" title={d.rankNote ?? undefined}>
+                  {d.rank ?? '–'}
+                </td>
                 <th scope="row">
                   <LangChip language={d.language} /> <a href={d.href}>{d.label}</a>
                   {d.sublabel && <span class="muted"> · {d.sublabel}</span>}

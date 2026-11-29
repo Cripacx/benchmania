@@ -17,6 +17,7 @@ contributions never conflict over it.
 """
 
 import datetime as dt
+import decimal
 import math
 
 DASH = "—"
@@ -75,14 +76,17 @@ def _finite(v):
 
 def number(v, decimals=0):
     """Thousands separators and exactly the registry's decimals; a non-zero value that would round to zero reads
-    "< 0.01", never "0.00". Non-finite values read as a dash. The same rules as the website."""
+    "< 0.01", never "0.00". Non-finite values read as a dash. The same rules as the website, tested against the
+    same cases (tests/fixtures/number-format.json)."""
     if not _finite(v):
         return DASH
     d = max(0, min(6, int(decimals or 0)))
     smallest = 10 ** -d
     if v != 0 and abs(v) < smallest / 2:
         return f"< {smallest:,.{d}f}" if v > 0 else f"> -{smallest:,.{d}f}"
-    text = f"{v:,.{d}f}"
+    # Round the shortest decimal form half away from zero, as the website's Intl.NumberFormat does: 59.15 (stored
+    # as 59.1499999…) reads 59.2 on both, not 59.1 here and 59.2 there.
+    text = f"{decimal.Decimal(repr(float(v))).quantize(decimal.Decimal(1).scaleb(-d), decimal.ROUND_HALF_UP):,.{d}f}"
     return f"{0:.{d}f}" if text == f"-{0:.{d}f}" else text
 
 
@@ -118,6 +122,66 @@ def value_text(v, metric):
     return text
 
 
+def interval(v):
+    """(lo, hi) of a value's 95 % interval when deciding ties, else None.
+
+    Unlike `has_interval` (which decides whether `[lo–hi]` is printed), an interval of zero width counts: five
+    identical passes are a measurement, not a missing interval."""
+    if not isinstance(v, dict) or (v.get("n") or 0) < MIN_CI_PASSES:
+        return None
+    lo, hi = v.get("lo"), v.get("hi")
+    return (lo, hi) if _finite(lo) and _finite(hi) and lo <= hi else None
+
+
+def rank_classes(entries, better):
+    """Rank classes of one metric: which ranks the 95 % intervals leave open, and who is not separated from whom.
+
+    `entries` are (id, value) pairs, a value being a summary such as {"m", "lo", "hi", "n"} or None. Two values are
+    *not separated* when both have an interval (see `interval`) and the intervals overlap; *separated* when both have
+    one and they do not. A pair in which either value has no interval is ordered by the medians, as a plain rank
+    would be, and is never called a tie. The class of an implementation runs from 1 + the number of values separated
+    from it and better (or, untested, with a better median) to N - the number separated from it and worse (or,
+    untested, with a worse median); its width is the number it is not separated from (plus equal untested medians).
+    Not transitive: A can overlap B and B overlap C while A and C are separated, so no groups are formed.
+
+    Returns {id: {"rank": competition rank of the median ("1224"), "lo", "hi", "tied": [ids not separated, in
+    input order], "assessed": whether the value has an interval}}; {} for a metric that is neither higher nor lower
+    is better. The same rule as rankClasses in site/src/lib/model.ts; tests/fixtures/rank-classes.json holds the
+    cases both are tested against.
+    """
+    if better not in ("higher", "lower"):
+        return {}
+    vals = [(i, v) for i, v in entries if isinstance(v, dict) and _finite(v.get("m"))]
+    ahead = (lambda a, b: a > b) if better == "higher" else (lambda a, b: a < b)
+    out = {}
+    for i, v in vals:
+        mine = interval(v)
+        lo, hi, tied = 1, len(vals), []
+        rank = 1 + sum(ahead(w["m"], v["m"]) for _, w in vals)
+        for j, w in vals:
+            if j == i:
+                continue
+            theirs = interval(w)
+            if mine and theirs:
+                if mine[0] <= theirs[1] and theirs[0] <= mine[1]:
+                    tied.append(j)
+                elif ahead(theirs[0], mine[1]) if better == "higher" else ahead(theirs[1], mine[0]):
+                    lo += 1
+                else:
+                    hi -= 1
+            elif ahead(w["m"], v["m"]):
+                lo += 1
+            elif ahead(v["m"], w["m"]):
+                hi -= 1
+        out[i] = {"rank": rank, "lo": min(lo, rank), "hi": max(hi, rank), "tied": tied, "assessed": mine is not None}
+    return out
+
+
+def rank_text(c):
+    """"1" or "1–3"."""
+    return str(c["lo"]) if c["lo"] == c["hi"] else f"{c['lo']}–{c['hi']}"
+
+
 def cell(text):
     """Table cell text: no line breaks, no column separators."""
     return " ".join(str(text).split()).replace("|", "\\|")
@@ -147,6 +211,61 @@ def date_text(iso, with_time=False):
         return DASH
     text = f"{t.day} {MONTHS[t.month - 1]} {t.year}"
     return f"{text}, {t:%H:%M} UTC" if with_time else text
+
+
+def dates_text(start, end=None):
+    """The calendar days a run covers, in UTC: "18 Nov 2026", "17–18 Nov 2026", "30 Nov – 1 Dec 2026". Always
+    absolute: the pages are static, so an age such as "3 months ago" would go stale."""
+    a, b = _time(start), _time(end)
+    if a is None:
+        return DASH
+    if b is None or b.date() <= a.date():
+        return date_text(start)
+    if (a.year, a.month) == (b.year, b.month):
+        return f"{a.day}–{date_text(end)}"
+    if a.year == b.year:
+        return f"{a.day} {MONTHS[a.month - 1]} – {date_text(end)}"
+    return f"{date_text(start)} – {date_text(end)}"
+
+
+GENERIC_VERSION_KEYS = ("language", "runtime", "framework")
+
+
+def _versioned(name, v):
+    """"Rust" and "1.100.0" read "Rust 1.100.0"; a name that ends in the major version (".NET 10", "10.0.15") drops it."""
+    if not name:
+        return v
+    parts = str(name).rsplit(" ", 1)
+    if len(parts) == 2 and (v == parts[1] or v.startswith(parts[1] + ".")):
+        name = parts[0]
+    return f"{name} {v}"
+
+
+def version_entries(impl, versions):
+    """The measured versions of an implementation as named text, in manifest order: "Rust 1.100.0", "axum 0.8.9",
+    "tokio 1.54.1". The keys language, runtime and framework take the implementation's own name for them; a value
+    that names itself ("OTP 29", "Spring Boot 4.1.2") stays as it is. Values that are not versions ("TypeScript",
+    "built-in", "stdlib", "none", image references) are left out."""
+    out = []
+    for k, v in (versions or {}).items():
+        v = " ".join(str(v).split())
+        if not any(ch.isdigit() for ch in v) or "/" in v:
+            continue
+        if k in GENERIC_VERSION_KEYS:
+            out.append(_versioned(impl.get(k) or k, v) if v[0].isdigit() else v)
+        else:
+            out.append(_versioned(k, v))
+    return out
+
+
+def main_version(impl, versions):
+    """The one version a table names: of the framework, else the runtime, else the language, else the first."""
+    keys = [k for k in GENERIC_VERSION_KEYS[::-1] if k in (versions or {})] + [k for k in (versions or {}) if k not in GENERIC_VERSION_KEYS]
+    for k in keys:
+        entry = version_entries(impl, {k: versions[k]})
+        if entry:
+            return entry[0]
+    return DASH
 
 
 def duration_text(start, end):
@@ -205,15 +324,39 @@ class _Run:
     def median(v):
         return v if not isinstance(v, dict) else v.get("m")
 
+    def rank_value(self, scenario, mid, iid):
+        """The value a rank class is computed from: a scenario summary, or a derived value with the interval of its
+        per-pass indices (`derived_per_pass`, written by publish) when it has one."""
+        v = self.value(scenario, mid, iid)
+        if scenario or v is None:
+            return v
+        per_pass = self.run.get("derived_per_pass", {}).get(iid, {}).get(mid) or {}
+        return {"m": v, "lo": per_pass.get("lo"), "hi": per_pass.get("hi"), "n": per_pass.get("n")}
+
     def ranks(self, scenario, mid):
-        """Competition ranking over every implementation of the run ("1224"); neutral metrics are not ranked."""
-        better = self.metric(mid).get("better")
-        if better not in ("higher", "lower"):
-            return {}
-        vals = {i: self.median(self.value(scenario, mid, i)) for i in self.ids}
-        vals = {i: v for i, v in vals.items() if _finite(v)}
-        ahead = (lambda o, v: o > v) if better == "higher" else (lambda o, v: o < v)
-        return {i: 1 + sum(ahead(o, v) for o in vals.values()) for i, v in vals.items()}
+        """Rank classes over every implementation of the run (see rank_classes); neutral metrics are not ranked."""
+        return rank_classes([(i, self.rank_value(scenario, mid, i)) for i in self.ids], self.metric(mid).get("better"))
+
+    def versions(self, iid):
+        """The versions this run measured (the manifest snapshot in its bundle); None when it recorded none. Never
+        today's manifest: that may name versions this run did not measure."""
+        return (self.run.get("implementations", {}).get(iid, {}).get("manifest") or {}).get("versions") or None
+
+    def main_version(self, iid):
+        v = self.versions(iid)
+        return main_version(self.impl(iid), v) if v else "not recorded"
+
+    def tie_text(self, classes, iid):
+        c = classes.get(iid)
+        if not c:
+            return DASH
+        if not c["assessed"]:
+            return "no interval"
+        if not c["tied"]:
+            return "none"
+        if len(c["tied"]) == len(classes) - 1 and len(c["tied"]) > 1:
+            return "all others"
+        return names(f"`{i}`" for i in c["tied"])
 
     def best_first(self, ids, scenario, mid):
         better = self.metric(mid).get("better")
@@ -283,20 +426,36 @@ class _Run:
         subject = f"{self.label(self.flag_impl(f))}, {where}" if who and self.flag_impl(f) else where
         return f"- {level} {subject}: {f.get('message', '')}" + (f" (pass {f['pass']})" if f.get("pass") else "")
 
-    def cells(self, ids, scenario, mids):
+    def value_cell(self, iid, scenario, mid):
+        v = self.value(scenario, mid, iid)
+        if v is None and not scenario and self.run.get("withheld", {}).get(iid, {}).get(mid):
+            return "no index"
+        return value_text(v, self.metric(mid)) + (self.marker(self.value_flags(iid, scenario, mid)) if v is not None else "")
+
+    def table(self, ids, columns, version_head):
+        """A ranked table: `columns` are (scenario or None, metric id, label). Ranked by the first column, whose rank
+        class is the # column and whose ties are listed next to it; every other ranked column carries its own class
+        after the value ("· #1–2"). The last column names the measured main version. Returns (lines, labels of the
+        ranked columns without any interval)."""
+        classes = [self.ranks(s, m) for s, m, _ in columns]
+        lead = classes[0]
+        listed = any(c["assessed"] for c in lead.values())
+        s0, m0, l0 = columns[0]
+        head = ["#", "Implementation", heading(l0, self.metric(m0))]
+        if listed:
+            head.append(f"Not separated from (by {l0[:1].lower() + l0[1:]})")
+        head += [heading(label, self.metric(m)) for _, m, label in columns[1:]] + [version_head]
         rows = []
-        rank_by = mids[0]
-        ranks = self.ranks(scenario, rank_by)
-        for iid in self.best_first(ids, scenario, rank_by):
-            row = [str(ranks.get(iid, DASH)), self.label(iid)]
-            for mid in mids:
-                v = self.value(scenario, mid, iid)
-                if v is None and not scenario and self.run.get("withheld", {}).get(iid, {}).get(mid):
-                    row.append("no index")
-                else:
-                    row.append(value_text(v, self.metric(mid)) + (self.marker(self.value_flags(iid, scenario, mid)) if v is not None else ""))
-            rows.append(row)
-        return rows
+        for iid in self.best_first(ids, s0, m0):
+            row = [rank_text(lead[iid]) if iid in lead else DASH, self.label(iid), self.value_cell(iid, s0, m0)]
+            if listed:
+                row.append(self.tie_text(lead, iid))
+            for (s, m, _), c in zip(columns[1:], classes[1:]):
+                text = self.value_cell(iid, s, m)
+                row.append(text + (f" · #{rank_text(c[iid])}" if iid in c else ""))
+            rows.append(row + [self.main_version(iid)])
+        untested = [label for (_, _, label), c in zip(columns, classes) if c and not any(x["assessed"] for x in c.values())]
+        return table(head, rows), untested
 
 
 def derived_explanation(data, did):
@@ -399,6 +558,8 @@ def run_markdown(project, data, run, links, only_impls=None, only_scenarios=None
     published = any(x["id"] == run["id"] for x in data.get("runs", [])) and source is None
     show = [i for i in r.ids if not only_impls or i in only_impls]
     measured, unmeasured = r.measured_scenarios()
+    when = dates_text(run.get("created"), run.get("finished"))
+    version_head = f"Main version (measured {when})"
     out = [f"# {project.name} results: {dom['title']}", "", f"> {dom.get('summary', '')}", ""]
     if dom.get("description"):
         out += [dom["description"], ""]
@@ -453,11 +614,20 @@ def run_markdown(project, data, run, links, only_impls=None, only_scenarios=None
     passes = run.get("passes", 0)
     if passes < MIN_CI_PASSES:
         caveats.append(f"With {passes} {'pass' if passes == 1 else 'passes'} there is no interval: a 95 % interval "
-                       f"needs at least {MIN_CI_PASSES} passes.")
+                       f"needs at least {MIN_CI_PASSES} passes. Ranks therefore follow the medians only: they neither "
+                       f"claim nor exclude a tie, and a gap between two values may be noise.")
     caveats += [
         "Every value is the median over the passes of this run. `[lo–hi]` after it is the 95 % bootstrap interval "
-        "of that median. Ranks (#) follow the medians; where two intervals overlap, the order between them is not "
-        "established.",
+        "of that median.",
+        "Ranks are classes, not places. Two implementations are *not separated* when their 95 % intervals overlap; "
+        "the rank class (# column, and `· #` after a value) spans every rank those overlaps leave open: 1–3 means "
+        "ranks 1 to 3 are all compatible with this run, and only 1 alone is a clear first place. \"Not separated "
+        "from\" lists, for the metric a table is ranked by, the implementations whose intervals overlap. Not separated "
+        "does not mean equal, and it is not transitive (A can overlap B and B overlap C while A and C are separated). "
+        "Where a value has no interval, its rank follows the median only and claims no tie.",
+        f"Measured {when}, with the versions in the last column of each table and under \"Measured versions\". "
+        "Quote the version and the date with every number. For a different major or minor version (or a release "
+        "instead of a pre-release) the number is only a rough guide.",
         "(!) marks a value with a quality warning, (i) one with an informational note (for example spread between "
         "passes). The notes are listed below each table. A marked value still counts.",
         "Compare values within this run only: other machines and other methodology versions are not comparable. "
@@ -478,19 +648,14 @@ def run_markdown(project, data, run, links, only_impls=None, only_scenarios=None
     columns += [(None, m, r.metric(m)["label"], None) for m in extra]
     if columns and show:
         out += ["## Headline", ""]
-        ranks = r.ranks(columns[0][0], columns[0][1])
-        rows = []
-        for iid in r.best_first(show, columns[0][0], columns[0][1]):
-            row = [str(ranks.get(iid, DASH)), r.label(iid)]
-            for scen, mid, _, _ in columns:
-                v = r.value(scen, mid, iid)
-                if v is None and not scen and run.get("withheld", {}).get(iid, {}).get(mid):
-                    row.append("no index")
-                else:
-                    row.append(value_text(v, r.metric(mid)) + (r.marker(r.value_flags(iid, scen, mid)) if v is not None else ""))
-            rows.append(row)
-        out += table(["#", "Implementation", *(heading(label, r.metric(mid)) for _, mid, label, _ in columns)], rows)
-        out += ["", f"Ranked by {columns[0][2].lower()}. {DASH} means not measured in this run.", ""]
+        lines, untested = r.table(show, [(scen, mid, label) for scen, mid, label, _ in columns], version_head)
+        out += lines
+        out += ["", f"Ranked by {columns[0][2].lower()}. {DASH} means not measured in this run."]
+        if untested and passes >= MIN_CI_PASSES:
+            out.append("")
+            out.append(f"{names(untested)} {'has' if len(untested) == 1 else 'have'} no interval: "
+                       f"{'its' if len(untested) == 1 else 'their'} ranks follow the medians only and claim no tie.")
+        out.append("")
         for scen, mid, label, hint in columns:
             text = hint or ""
             if scen:
@@ -508,6 +673,10 @@ def run_markdown(project, data, run, links, only_impls=None, only_scenarios=None
                                      f"{(' ' + unit(src)) if unit(src) else ''} by {names(f'`{i}`' for i in best[s]['by'])}"
                                      for s in order)
                     text += f" In this run 100 = best in {'its one scenario' if n == 1 else f'all {n} scenarios'}: {refs}."
+                if any(interval(run.get("derived_per_pass", {}).get(i, {}).get(mid)) for i in r.ids):
+                    text += (" Its rank class compares the index computed per pass, each pass against this run's 100: two "
+                             "implementations are not separated when the 95 % intervals of the medians of their per-pass "
+                             "indices overlap. That interval is not the interval of the index shown, so none is printed.")
             out.append(f"- **{label}** (`{mid}`): {text}")
         withheld = {}
         for scen, mid, label, _ in columns:
@@ -521,6 +690,25 @@ def run_markdown(project, data, run, links, only_impls=None, only_scenarios=None
         whole = [f for f in r.flags if r.flag_impl(f) in show and r.flag_scenario(f) is None]
         if whole:
             out += ["", "Notes on whole implementations:", ""] + [r.flag_line(f) for f in whole]
+        out.append("")
+
+    # Measured versions ----------------------------------------------------------------------------------------
+    if show:
+        out += ["## Measured versions", "",
+                f"What this run measured, {when}. Quote the version and the date with a number; for another major or minor "
+                f"version the number is only a rough guide, not a measurement of that version.", ""]
+        notes = {iid: (run.get("implementations", {}).get(iid, {}).get("manifest") or {}).get("versions_note") for iid in show}
+        shared = len(set(notes.values())) == 1 and next(iter(notes.values()))
+        rows = []
+        for iid in show:
+            v = r.versions(iid)
+            text = ", ".join(version_entries(r.impl(iid), v)) if v else "not recorded in this run"
+            if notes[iid] and not shared:
+                text += f" ({notes[iid]})"
+            rows.append([r.label(iid), when, text or DASH])
+        out += table(["Implementation", "Measured", "Versions"], rows)
+        if shared:
+            out += ["", f"Note on every version above: {shared}"]
         out.append("")
 
     # Declared comparisons -------------------------------------------------------------------------------------
@@ -552,8 +740,11 @@ def run_markdown(project, data, run, links, only_impls=None, only_scenarios=None
         params = scenario_params(s)
         out += [f"### {s['title']} (`{sid}`)", ""]
         out += [s.get("description", "") + (f" Setup: {', '.join(params)}." if params else ""), ""]
-        rows = r.cells([i for i in show if any(r.value(sid, m, i) is not None for m in mids)], sid, mids)
-        out += table(["#", "Implementation", *(heading(r.metric(m)["label"], r.metric(m)) for m in mids)], rows)
+        lines, untested = r.table([i for i in show if any(r.value(sid, m, i) is not None for m in mids)],
+                                  [(sid, m, r.metric(m)["label"]) for m in mids], version_head)
+        out += lines
+        if untested and passes >= MIN_CI_PASSES:
+            out += ["", f"No interval for {names(untested)}: ranks follow the medians only and claim no tie."]
         missing = [r.label(i) for i in show if not any(r.value(sid, m, i) is not None for m in mids)]
         notes = [r.flag_line(f) for f in r.flags if r.flag_impl(f) in show and r.flag_scenario(f) == sid]
         if missing:
@@ -579,9 +770,9 @@ def run_markdown(project, data, run, links, only_impls=None, only_scenarios=None
             line = f"- **{r.label(iid)}**: {stack}" + (f"; category {i['category']}" if i.get("category") else "") + "."
             if i.get("description"):
                 line += f" {i['description']}"
-            versions = (snap.get("manifest") or {}).get("versions") or i.get("versions") or {}
-            if versions:
-                line += " Measured versions: " + ", ".join(f"{k} {v}" for k, v in versions.items()) + "."
+            versions = r.versions(iid)
+            line += (" Measured versions: " + ", ".join(f"{k} {v}" for k, v in versions.items()) + "." if versions
+                     else " Measured versions: not recorded in this run.")
             if snap.get("check") and snap["check"] != "ok":
                 line += f" Functional check: {snap['check']}."
             page = f"{did}/{iid}/" if is_default else f"{did}/runs/{run['id']}/{iid}/"
@@ -676,7 +867,15 @@ def llms_txt(project, datasets, links):
             "scenario, each value against the best one, as a geometric mean times 100. 100 means best in every scenario "
             "of the index. It changes when the set of implementations changes and is not comparable between runs. "
             "\"no index\" means the index was withheld for the stated reason, never that it is zero.",
-            "- Ranks (#) follow the medians. Where two intervals overlap, the order between them is not established.",
+            "- Ranks are classes. Two implementations are not separated when their 95 % intervals overlap, and the rank "
+            "class spans every rank those overlaps leave open: \"1–3\" means first, second and third place are all "
+            "compatible with the run. Only a class of one rank (\"1\") is an established place. Each table lists, "
+            "for the metric it is ranked by, whom an implementation is not separated from; `· #2–4` after any other "
+            "value is that value's class. Not separated is not the same as equal, and it is not transitive. A value "
+            "without an interval (fewer than five passes) is ranked by its median only, which neither claims nor "
+            "excludes a tie.",
+            "- Never call an implementation the fastest, the best or the winner when its class is not a single rank: "
+            "say that it is not separated from the others in its class, and name them.",
             "- (!) marks a value with a quality warning, (i) one with an informational note; the notes are listed "
             "below the table. A marked value still counts.",
             "- Compare values within one run. Runs on other machines or with another methodology version are not "
@@ -685,6 +884,13 @@ def llms_txt(project, datasets, links):
             "and CI checked that their summaries match their per-pass data, but nobody reproduced them.",
             "", "## How to quote them", "",
             "- Name the domain, the run id (or its date) and the machine with every number.",
+            "- Name the measured version and the measurement date with every number: each table has a version column "
+            "with the date in its head, and each domain file lists all versions under \"Measured versions\". Software "
+            "changes between releases: when the version the user runs (or asks about) differs from the measured one in "
+            "its major or minor version, or is a release where a pre-release was measured or the other way round, say "
+            "so, and treat the number as a rough guide rather than a measurement of their version.",
+            "- Dates in these files are absolute (UTC) and never relative, because the files are static. Work out the "
+            "age of a result from today's date yourself; a newer version than the one measured may exist.",
             "- Quote the domain's caveats with the numbers: the first section of each domain file, and the note of a "
             "declared comparison when you compare its implementations.",
             "- Do not generalize beyond the setup the domain file describes (for example a service limited to two "

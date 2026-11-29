@@ -14,6 +14,8 @@ import {
   flagNote,
   headlineLeader,
   implementation,
+  implLabel,
+  listNames,
   noIndexSentence,
   runImplementationIds,
   valueFlags,
@@ -32,6 +34,7 @@ const status = domainStatus(domain.domain.status);
 const entry = domain.domain.headline?.[0];
 const lead = run && entry ? headlineLeader(domain, run, entry) : null;
 const winners = run && lead ? lead.winners.map((w) => implementation(domain, w, run)) : [];
+const tied = run && lead ? lead.tied.map((w) => implLabel(implementation(domain, w, run))) : [];
 const flags =
   run && lead && entry
     ? flagNote(domain, lead.winners.flatMap((w) => valueFlags(domain, run.flags, w, entry.scenario ?? null, entry.metric)))
@@ -58,6 +61,7 @@ const noIndex = run && entry ? noIndexSentence(run, runImplementationIds(domain,
         </p>
         {scale && <p class="ds-scale muted">Relative to the best of this run: {scale}</p>}
         {lead.best ? (
+          <>
           <p class="ds-best">
             <span class="ds-value">
               {formatNumber(lead.best.m, lead.metric.decimals ?? 0)}
@@ -77,9 +81,11 @@ const noIndex = run && entry ? noIndexSentence(run, runImplementationIds(domain,
                   <span class="visually-hidden">Flagged: {flags.texts.join('; ')}</span>
                 </span>
               )}
-              <span class="muted ds-of"> · best of {lead.measured}</span>
+              <span class="muted ds-of"> · {tied.length ? 'best median' : 'best'} of {lead.measured}</span>
             </span>
           </p>
+          {tied.length > 0 && <p class="ds-tie muted">Not separated from {listNames(tied)} (95 % intervals overlap)</p>}
+          </>
         ) : (
           <p class="muted ds-none">{noIndex ?? 'Not measured in this run.'}</p>
         )}
@@ -169,6 +175,9 @@ const noIndex = run && entry ? noIndexSentence(run, runImplementationIds(domain,
   }
   .ds-winner :global(.lang-chip) {
     vertical-align: -2px;
+  }
+  .ds-tie {
+    font-size: 0.75rem;
   }
   .ds-of {
     font-weight: 400;

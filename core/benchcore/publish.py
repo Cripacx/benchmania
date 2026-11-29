@@ -118,6 +118,39 @@ def derive(domain, summary, withheld=None, best=None):
     return out
 
 
+def derived_per_pass(domain, passes, derived, best):
+    """Each `geomean_relative` index computed per pass, summarized over passes like a measured metric.
+
+    In every pass in which an implementation that has the index measured all scenarios of the index, its values
+    of that pass are taken against the run's reference (`best`, the values that count as 100), and the per-pass
+    indices are summarized with `stats.summarize`. The result is written as `{implementation: {derived id: compact
+    summary}}`. It is not the published index (that is computed from the medians) and is never shown as its
+    interval: it only decides which indices are separated (see report.rank_classes). The reference cancels out of
+    any comparison between two implementations, so a fixed one does not favour anybody.
+    """
+    out = {}
+    for d in domain.data.get("derived", []):
+        did = d["id"]
+        if d["kind"] != "geomean_relative" or not best.get(did):
+            continue
+        ref = {s: b["value"] for s, b in best[did].items()}
+        higher = domain.metrics[d["metric"]].better == "higher"
+        for iid in derived:
+            if did not in derived[iid]:
+                continue
+            per_pass = []
+            for p in passes:
+                scen = p.get("results", {}).get(iid, {}).get("scenarios", {})
+                vals = {s: scen.get(s, {}).get(d["metric"]) for s in ref}
+                if all(isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in vals.values()):
+                    ratios = [vals[s] / ref[s] if higher else ref[s] / vals[s] for s in ref]
+                    per_pass.append(100 * stats.geomean(ratios))
+            s = stats.summarize(per_pass)
+            if s:
+                out.setdefault(iid, {})[did] = _compact(s)
+    return out
+
+
 REFERENCE_FILE = "reference-runs.toml"
 
 
@@ -155,6 +188,8 @@ def _run_entry(domain, b, approved):
         "derived": derived,
         "withheld": withheld,  # implementation -> derived metric -> why it has no value
         "best": best,  # derived metric -> scenario -> the value that counts as 100 and who measured it
+        # implementation -> index -> the index per pass, summarized: decides which indices are separated
+        "derived_per_pass": derived_per_pass(domain, b["passes"], derived, best),
         # recomputed like the summary, so every published run follows the current rules for flags
         "flags": bundle.quality_flags({**b, "summary": summary}, domain),
     }

@@ -37,7 +37,9 @@ export interface BarDatum {
   color?: string;
   /** Quality flags behind the value (valueFlagNote); null when none. */
   flags?: FlagNote | null;
-  rank?: number | null;
+  /** Rank class over the whole run ("2" or "2–3", see rankClasses) and what it says. */
+  rank?: string | null;
+  rankNote?: string | null;
   /** How a missing value reads ("not measured", "no index") and why. */
   missing?: { label: string; reason: string };
 }
@@ -211,6 +213,12 @@ function Tooltip({ datum, metric, x, y, below }: { datum: BarDatum; metric: Metr
           <>
             <dt>Rank</dt>
             <dd>{datum.rank}</dd>
+          </>
+        ) : null}
+        {datum.rank?.includes('–') && datum.rankNote ? (
+          <>
+            <dt>Tie</dt>
+            <dd>{datum.rankNote}</dd>
           </>
         ) : null}
         {v.derived ? (

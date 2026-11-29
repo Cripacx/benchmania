@@ -373,6 +373,13 @@ td.c-rank.top {
   color: var(--text);
   font-weight: 600;
 }
+/* A rank class ("2–3"): the 95 % intervals do not establish one place. */
+td.c-rank.is-class {
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  cursor: help;
+}
 .c-impl {
   width: 30%;
   font-weight: 400;
@@ -549,7 +556,7 @@ td.c-rank.top {
     width: auto;
   }
   .c-rank {
-    width: 40px;
+    width: 48px;
   }
   .lb-table th,
   .lb-table td {

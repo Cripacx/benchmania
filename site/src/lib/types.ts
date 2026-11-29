@@ -221,8 +221,17 @@ export interface Run {
    * eligible implementations that measured exactly it (ties: several). Absent for scenarios left out of the index.
    */
   best?: Record<string, Record<string, { value: number; by: string[] }>>;
+  /**
+   * implementation → index → the index computed per pass (each pass against the run's reference), summarized like a
+   * measured metric. Only decides which indices are separated (rankClasses); it is not the interval of the published
+   * index and is never displayed as one. Absent in older datasets.
+   */
+  derived_per_pass?: Record<string, Record<string, Stat>>;
   flags: Flag[];
 }
+
+/** implementation → index → the interval of its per-pass indices (what rankClasses needs of Run.derived_per_pass) */
+export type PerPassIntervals = Record<string, Record<string, { lo: number | null; hi: number | null; n: number }>>;
 
 export interface DomainData {
   schema: string;

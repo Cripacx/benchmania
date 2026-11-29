@@ -1,0 +1,51 @@
+name: Upstream versions
+
+# Once a week: which pinned versions have a newer stable release (tools/check_versions.py). The report goes into
+# one issue, found by a marker in its body: updated while something is newer, closed when nothing is. Only this
+# workflow asks the registries; the website build never touches the network for versions.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check pinned versions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Report
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/check_versions.py --output report.md
+      - name: Update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MARKER: "<!-- benchmania:upstream-versions -->"
+        run: |
+          number=$(gh issue list --state open --search "in:body \"benchmania:upstream-versions\"" --json number --jq '.[0].number // empty')
+          if grep -q '^| [a-z]* | `' report.md; then
+            { echo "$MARKER"; echo; cat report.md; echo; echo "Updated by the [Upstream versions workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."; } > body.md
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body-file body.md
+            else
+              gh issue create --title "Newer upstream versions of pinned dependencies" --body-file body.md
+            fi
+          elif [ -n "$number" ] && ! grep -q '^Not checked:' report.md; then
+            gh issue close "$number" --comment "Every pinned version is the newest stable release again."
+          fi

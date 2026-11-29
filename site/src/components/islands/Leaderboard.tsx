@@ -5,7 +5,7 @@
  */
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { formatInterval, formatNumber, formatValue, isNum, plural } from '../../lib/format';
-import { categoryLabel, compareBest, rankMap, type FlagNote } from '../../lib/model';
+import { categoryLabel, compareBest, isClearRank, rankText, type FlagNote, type RankClass } from '../../lib/model';
 import type { Better, Metric, Value } from '../../lib/types';
 import type { ImplLite } from '../../lib/view';
 import { Icon } from './Icon';
@@ -33,6 +33,10 @@ export interface LeaderboardRow {
   flags: Array<FlagNote | null>;
   /** How each missing value reads ("not measured", "no index") and why, per column. */
   missing: Array<{ label: string; reason: string }>;
+  /** Rank class of each value over the whole run (rankClasses), per column; null when not ranked. */
+  ranks: Array<RankClass | null>;
+  /** What each rank class says: whom it is not separated from (rankNote), per column. */
+  rankNotes: Array<string | null>;
   flagged: boolean;
 }
 
@@ -60,10 +64,6 @@ export function Leaderboard({ columns, rows, languages, categories, caption, not
   const [language, setLanguage] = useState('');
   const [category, setCategory] = useState('');
 
-  const ranks = useMemo(
-    () => columns.map((c, i) => rankMap(rows.map((r) => ({ id: r.impl.id, value: r.values[i]?.m ?? null })), c.metric.better)),
-    [columns, rows],
-  );
   const maxima = useMemo(
     () => columns.map((_, i) => rows.reduce((acc, r) => Math.max(acc, r.values[i]?.m ?? 0), 0)),
     [columns, rows],
@@ -213,11 +213,15 @@ export function Leaderboard({ columns, rows, languages, categories, caption, not
           </thead>
           <tbody ref={body}>
             {sorted.map((r, index) => {
-              const rank = ranks[sortCol]?.get(r.impl.id) ?? null;
+              // A medal only for an established place: a class such as 1–2 is not a first place.
+              const cls = r.ranks[sortCol] ?? null;
+              const medal = cls && isClearRank(cls) && cls.lo <= 3 ? cls.lo : null;
+              const note = r.rankNotes[sortCol] ?? undefined;
               return (
-                <tr key={r.impl.id} data-flip={r.impl.id} class={rank === 1 ? 'is-first' : undefined} style={{ '--i': index }}>
-                  <td class={`c-rank${rank && rank <= 3 ? ' top' : ''}`}>
-                    {rank && rank <= 3 ? <span class={`medal medal-${rank}`}>{rank}</span> : (rank ?? '–')}
+                <tr key={r.impl.id} data-flip={r.impl.id} class={isClearRank(cls, 1) ? 'is-first' : undefined} style={{ '--i': index }}>
+                  <td class={`c-rank${medal ? ' top' : ''}${cls && !isClearRank(cls) ? ' is-class' : ''}`} title={note}>
+                    {medal ? <span class={`medal medal-${medal}`}>{medal}</span> : (rankText(cls) ?? '–')}
+                    {note && cls && !isClearRank(cls) && <span class="visually-hidden">. {note}</span>}
                   </td>
                   <th scope="row" class="c-impl">
                     <LangChip language={r.impl.language} />

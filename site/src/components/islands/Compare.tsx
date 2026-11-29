@@ -18,6 +18,7 @@ import {
   metricOrFallback,
   metricValue,
   missingValue,
+  rankValue,
   relativeDiff,
   valueFlagNote,
   withheldLines,
@@ -228,7 +229,14 @@ export function Compare(props: Props) {
         {id === baseId ? (
           <span class="delta muted">baseline</span>
         ) : (
-          v && <Delta diff={relativeDiff(v.m, baseValue?.m, metric.better)} value={v} baseline={baseValue} />
+          // Separated or not by the rule of the rank classes (rankValue: an index by its per-pass interval).
+          v && (
+            <Delta
+              diff={relativeDiff(v.m, baseValue?.m, metric.better)}
+              value={rankValue(run, key, mid, id)}
+              baseline={baseId ? rankValue(run, key, mid, baseId) : null}
+            />
+          )
         )}
       </>
     );
@@ -419,7 +427,11 @@ export function Compare(props: Props) {
                           <span class="dot" style={{ background: d.color }} />
                           <span class="cmp-delta-name">{nameOf(d.id)}</span>
                           {other ? (
-                            <Delta diff={relativeDiff(other.m, baseValue?.m, metric.better)} value={other} baseline={baseValue} />
+                            <Delta
+                              diff={relativeDiff(other.m, baseValue?.m, metric.better)}
+                              value={rankValue(run, h.scenario ?? null, h.metric, d.id)}
+                              baseline={baseId ? rankValue(run, h.scenario ?? null, h.metric, baseId) : null}
+                            />
                           ) : (
                             <span class="delta muted" title={d.missing.reason}>{d.missing.label}</span>
                           )}

@@ -1,0 +1,15 @@
+{
+  "about": "How a number reads with a given number of decimals, in the Markdown (report.number) and on the website (formatNumber in site/src/lib/format.ts). Both round the shortest decimal form of the value half away from zero.",
+  "cases": [
+    [59.15, 1, "59.2"],
+    [45.55, 1, "45.6"],
+    [0.125, 2, "0.13"],
+    [1.005, 2, "1.01"],
+    [2.5, 0, "3"],
+    [1234.5, 1, "1,234.5"],
+    [220562.4, 0, "220,562"],
+    [99.95, 1, "100.0"],
+    [0.004, 2, "< 0.01"],
+    [0, 2, "0.00"]
+  ]
+}

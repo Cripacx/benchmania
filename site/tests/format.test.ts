@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   DASH,
@@ -21,6 +22,16 @@ import {
 const NNBSP = ' ';
 
 describe('formatNumber', () => {
+  it.each(
+    (
+      JSON.parse(readFileSync(new URL('../../tests/fixtures/number-format.json', import.meta.url), 'utf-8')) as {
+        cases: Array<[number, number, string]>;
+      }
+    ).cases,
+  )('%s with %s decimals reads %s, as in the Markdown (report.number)', (value, decimals, expected) => {
+    expect(formatNumber(value, decimals).replace(/\s/g, ' ')).toBe(expected);
+  });
+
   it('uses the declared decimals and thousands separators', () => {
     expect(formatNumber(108897, 0)).toBe('108,897');
     expect(formatNumber(1.088458255936543, 2)).toBe('1.09');

@@ -18,6 +18,8 @@ import {
   flagNote,
   headlineLeader,
   implementation,
+  implLabel,
+  listNames,
   measuredScenarios,
   metricOrFallback,
   noIndexSentence,
@@ -45,13 +47,14 @@ const lb = leaderboardProps(domain, run, base);
 // Best implementation per headline metric (ties are listed together).
 const highlights =
   (domain.domain.headline ?? []).map((h) => {
-        const { metric, best, measured, winners } = headlineLeader(domain, run, h);
+        const { metric, best, measured, winners, tied } = headlineLeader(domain, run, h);
         return {
           entry: h,
           metric,
           best,
           measured,
           winners: winners.map((id) => implementation(domain, id, run)),
+          tied: tied.map((id) => implLabel(implementation(domain, id, run))),
           winnerFlags: flagNote(domain, winners.flatMap((id) => valueFlags(domain, run.flags, id, h.scenario ?? null, h.metric))),
           missing: noIndexSentence(run, runImplementationIds(domain, run), h) ?? 'Not measured in this run.',
           href: href(`${routes.domain(domain.domain.id)}?scenario=${h.scenario ?? 'overall'}&metric=${h.metric}`),
@@ -68,6 +71,7 @@ const winners =
     ? scenarioWinners(domain, run, winnersSource.id).map((w) => ({
         ...w,
         impls: w.winners.map((id) => implementation(domain, id, run)),
+        tied: w.tied.map((id) => implLabel(implementation(domain, id, run))),
         flags: flagNote(domain, w.winners.flatMap((id) => valueFlags(domain, run.flags, id, w.scenario.id, winnersSource.metric))),
         href: href(`${routes.domain(domain.domain.id)}?scenario=${w.scenario.id}&metric=${winnersSource.metric}`),
       }))
@@ -131,9 +135,12 @@ const winnersMetric = winnersSource ? metricOrFallback(domain.metrics, winnersSo
                       </span>
                     )}
                   </span>
+                  {h.tied.length > 0 && (
+                    <span class="hl-tie">Not separated from {listNames(h.tied)} (95 % intervals overlap)</span>
+                  )}
                   <span class="hl-hint">
                     <span class="hl-hint-text">
-                      Best of {h.measured}{h.entry.hint ? ` · ${h.entry.hint}` : ''}
+                      {h.tied.length ? 'Best median' : 'Best'} of {h.measured}{h.entry.hint ? ` · ${h.entry.hint}` : ''}
                     </span>
                   </span>
                 </>
@@ -193,6 +200,7 @@ const winnersMetric = winnersSource ? metricOrFallback(domain.metrics, winnersSo
                       )}
                     </span>
                     <span class="winner-val">{formatValue(w.value.m, winnersMetric)}</span>
+                    {w.tied.length > 0 && <span class="winner-tie">not separated from {listNames(w.tied)}</span>}
                   </a>
                 </li>
               ))}
@@ -299,6 +307,16 @@ const winnersMetric = winnersSource ? metricOrFallback(domain.metrics, winnersSo
     font-size: 0.9375rem;
     font-weight: 500;
     color: var(--text);
+  }
+  /* Who the leader is not separated from: the card names a best median, not an established first place. */
+  .hl-tie,
+  .winner-tie {
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--text-2);
+  }
+  .hl-tie {
+    margin-top: 6px;
   }
   .hl-hint {
     margin-top: auto;
