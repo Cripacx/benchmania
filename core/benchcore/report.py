@@ -17,6 +17,7 @@ contributions never conflict over it.
 """
 
 import datetime as dt
+import decimal
 import math
 
 DASH = "—"
@@ -75,14 +76,17 @@ def _finite(v):
 
 def number(v, decimals=0):
     """Thousands separators and exactly the registry's decimals; a non-zero value that would round to zero reads
-    "< 0.01", never "0.00". Non-finite values read as a dash. The same rules as the website."""
+    "< 0.01", never "0.00". Non-finite values read as a dash. The same rules as the website, tested against the
+    same cases (tests/fixtures/number-format.json)."""
     if not _finite(v):
         return DASH
     d = max(0, min(6, int(decimals or 0)))
     smallest = 10 ** -d
     if v != 0 and abs(v) < smallest / 2:
         return f"< {smallest:,.{d}f}" if v > 0 else f"> -{smallest:,.{d}f}"
-    text = f"{v:,.{d}f}"
+    # Round the shortest decimal form half away from zero, as the website's Intl.NumberFormat does: 59.15 (stored
+    # as 59.1499999…) reads 59.2 on both, not 59.1 here and 59.2 there.
+    text = f"{decimal.Decimal(repr(float(v))).quantize(decimal.Decimal(1).scaleb(-d), decimal.ROUND_HALF_UP):,.{d}f}"
     return f"{0:.{d}f}" if text == f"-{0:.{d}f}" else text
 
 

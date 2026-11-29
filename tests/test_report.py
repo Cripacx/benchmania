@@ -157,6 +157,13 @@ def test_results_command_explains_what_is_wrong(repo, args, message):
     assert p.returncode != 0 and message in p.stderr
 
 
+def test_numbers_round_like_the_website():
+    cases = json.loads((ROOT / "tests" / "fixtures" / "number-format.json").read_text(encoding="utf-8"))["cases"]
+    for value, decimals, expected in cases:
+        assert report.number(value, decimals) == expected, (value, decimals)
+    assert report.number(-2.5, 0) == "-3" and report.number(-0.004, 2) == "> -0.01"
+
+
 def test_numbers_read_like_on_the_website():
     assert report.number(1234.5, 1) == "1,234.5"
     assert report.number(0.004, 2) == "< 0.01" and report.number(-0.004, 2) == "> -0.01"
