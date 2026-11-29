@@ -18,7 +18,9 @@ import {
   measuredScenarios,
   metricOrFallback,
   missingValue,
+  rankNote,
   runImplementationIds,
+  runRankClasses,
   implementation,
   implLabel,
   suggestedComparisons,
@@ -90,12 +92,20 @@ export function leaderboardProps(domain: DomainData, run: Run, base: string) {
       href: joinBase(base, `${routes.domain(domain.domain.id)}?scenario=${h.scenario ?? 'overall'}&metric=${h.metric}`),
     };
   });
+  // Rank classes over the whole run, per column (the same rule as the Markdown; see rankClasses).
+  const allIds = impls.map((i) => i.id);
+  const label = (id: string) => implLabel(implementation(domain, id, run));
+  const classes = headline.map((h) =>
+    runRankClasses(allIds, run, h.scenario ?? null, h.metric, metricOrFallback(domain.metrics, h.metric).better),
+  );
   const rows = impls.map((impl) => ({
     impl: implLite(impl),
     href: joinBase(base, routes.implementation(domain.domain.id, impl.id)),
     values: headline.map((h) => headlineValue(run, h, impl.id)),
     flags: headline.map((h) => valueFlagNote(domain, run.flags, impl.id, h.scenario ?? null, h.metric)),
     missing: headline.map((h) => missingValue(run, impl.id, h.scenario ?? null, h.metric)),
+    ranks: classes.map((c) => c.get(impl.id) ?? null),
+    rankNotes: classes.map((c) => rankNote(c.get(impl.id), label)),
     flagged: hasAlertFlags(flagsForImplementation(run, impl.id)),
   }));
   // Why a derived column has no value, said in visible text below the table (titles do not reach touch screens).

@@ -14,6 +14,7 @@ import type {
   Implementation,
   Machine,
   Metric,
+  PerPassIntervals,
   Project,
   Run,
   Scenario,
@@ -213,6 +214,107 @@ export function rankMap(entries: Array<{ id: string; value: number | null | unde
   return ranks;
 }
 
+/** Below five passes the engine stores no interval (see stats.bootstrap_ci). */
+const MIN_TIE_PASSES = 5;
+
+/**
+ * Which ranks the 95 % intervals leave open for one implementation, and whom it is not separated from.
+ * `rank` is the competition rank of the median ("1224"); `lo`–`hi` the rank class; `tied` the implementations whose
+ * intervals overlap its own, in input order; `assessed` whether its value has an interval at all.
+ */
+export interface RankClass {
+  rank: number;
+  lo: number;
+  hi: number;
+  tied: string[];
+  assessed: boolean;
+}
+
+/** The interval a tie is decided on: n ≥ 5 and finite lo ≤ hi. Unlike hasInterval, zero width counts. */
+function tieInterval(v: Value | null | undefined): [number, number] | null {
+  if (!v || (v.n ?? 0) < MIN_TIE_PASSES || !isNum(v.lo) || !isNum(v.hi) || v.lo > v.hi) return null;
+  return [v.lo, v.hi];
+}
+
+/**
+ * Rank classes of one metric, the rule of report.rank_classes in core/benchcore/report.py (both are tested against
+ * tests/fixtures/rank-classes.json). Two values are not separated when both have an interval and the intervals
+ * overlap; a pair in which either has none is ordered by the medians and never called a tie. The class runs from
+ * 1 + the number separated and better (or, untested, with a better median) to N − the number separated and worse.
+ * Not transitive, so no groups are formed. Neutral metrics are not ranked.
+ */
+export function rankClasses(entries: Array<{ id: string; value: Value | null | undefined }>, better: Better): Map<string, RankClass> {
+  const out = new Map<string, RankClass>();
+  if (better !== 'higher' && better !== 'lower') return out;
+  const vals = entries.filter((e): e is { id: string; value: Value } => !!e.value && isNum(e.value.m));
+  const ahead = (a: number, b: number) => (better === 'higher' ? a > b : a < b);
+  for (const { id, value } of vals) {
+    const mine = tieInterval(value);
+    let lo = 1;
+    let hi = vals.length;
+    const tied: string[] = [];
+    const rank = 1 + vals.filter((o) => ahead(o.value.m, value.m)).length;
+    for (const other of vals) {
+      if (other.id === id) continue;
+      const theirs = tieInterval(other.value);
+      if (mine && theirs) {
+        if (mine[0] <= theirs[1] && theirs[0] <= mine[1]) tied.push(other.id);
+        else if (better === 'higher' ? ahead(theirs[0], mine[1]) : ahead(theirs[1], mine[0])) lo += 1;
+        else hi -= 1;
+      } else if (ahead(other.value.m, value.m)) lo += 1;
+      else if (ahead(value.m, other.value.m)) hi -= 1;
+    }
+    out.set(id, { rank, lo: Math.min(lo, rank), hi: Math.max(hi, rank), tied, assessed: mine !== null });
+  }
+  return out;
+}
+
+/** "1" or "1–3"; null without a class. */
+export function rankText(c: RankClass | null | undefined): string | null {
+  if (!c) return null;
+  return c.lo === c.hi ? String(c.lo) : `${c.lo}–${c.hi}`;
+}
+
+/** An established place: the class is one rank. */
+export function isClearRank(c: RankClass | null | undefined, rank?: number): boolean {
+  return !!c && c.lo === c.hi && (rank === undefined || c.lo === rank);
+}
+
+/**
+ * The value a rank class is computed from: the scenario summary, or a derived value with the interval of its per-pass
+ * indices (`derived_per_pass`). Never display it: that interval is not the interval of the published index.
+ */
+export function rankValue(
+  run: Pick<Run, 'results' | 'derived'> & { derived_per_pass?: PerPassIntervals },
+  scenario: string | null | undefined,
+  metric: string,
+  impl: string,
+): Value | null {
+  const v = metricValue(run, scenario, metric, impl);
+  if (scenario || !v) return v;
+  const p = run.derived_per_pass?.[impl]?.[metric];
+  return p ? { m: v.m, lo: p.lo, hi: p.hi, n: p.n } : { m: v.m };
+}
+
+/** Rank classes of a metric over every implementation of a run (also when only some are shown). */
+export function runRankClasses(
+  ids: string[],
+  run: Pick<Run, 'results' | 'derived'> & { derived_per_pass?: PerPassIntervals },
+  scenario: string | null | undefined,
+  metric: string,
+  better: Better,
+): Map<string, RankClass> {
+  return rankClasses(ids.map((id) => ({ id, value: rankValue(run, scenario, metric, id) })), better);
+}
+
+/** What a rank class says, for a title or a visible note: whom it is not separated from, or that nothing is tested. */
+export function rankNote(c: RankClass | null | undefined, label: (id: string) => string): string | null {
+  if (!c) return null;
+  if (!c.assessed) return 'No 95 % interval: ranked by the median only, which neither claims nor excludes a tie.';
+  if (!c.tied.length) return 'Separated from every other implementation (95 % intervals do not overlap).';
+  return `Not separated from ${listNames(c.tied.map(label))}: the 95 % intervals overlap, so this run does not establish their order.`;
+}
+
 export interface HeadlineLeader {
   metric: Metric;
   /** The value of the leaders (all share it), or null when nobody is ranked. */
@@ -221,6 +323,8 @@ export interface HeadlineLeader {
   winners: string[];
   /** How many implementations of the run have a value for this entry. */
   measured: number;
+  /** Implementations that are not separated from a leader (95 % intervals overlap), in run order. */
+  tied: string[];
 }
 
 /** Who leads one headline entry in a run: the implementations ranked first and their value. */
@@ -230,11 +334,14 @@ export function headlineLeader(domain: Pick<DomainData, 'metrics' | 'implementat
   const values = ids.map((id) => ({ id, value: headlineValue(run, entry, id)?.m ?? null }));
   const ranks = rankMap(values, metric.better);
   const winners = ids.filter((id) => ranks.get(id) === 1);
+  const classes = runRankClasses(ids, run, entry.scenario ?? null, entry.metric, metric.better);
+  const near = new Set(winners.flatMap((w) => classes.get(w)?.tied ?? []));
   return {
     metric,
     best: winners[0] ? headlineValue(run, entry, winners[0]) : null,
     winners,
     measured: values.filter((v) => v.value !== null).length,
+    tied: ids.filter((id) => near.has(id) && !winners.includes(id)),
   };
 }
 
@@ -496,7 +603,8 @@ export function noIndexSentence(run: Pick<Run, 'withheld'>, ids: string[], entry
   return 'No implementation has an index in this run; the results give the reason for each.';
 }
 
-function listNames(names: string[]): string {
+/** "A", "A and B", "A, B and C". */
+export function listNames(names: string[]): string {
   return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
@@ -809,6 +917,8 @@ export interface ScenarioWinner {
   winners: string[];
   /** How many implementations have this index in the run (and so competed for every scenario). */
   eligible: number;
+  /** Implementations with this index that are not separated from a winner in this scenario (95 % intervals overlap). */
+  tied: string[];
 }
 
 /**
@@ -818,7 +928,7 @@ export interface ScenarioWinner {
  * entry for this index) yields nothing.
  */
 export function scenarioWinners(
-  domain: Pick<DomainData, 'derived' | 'scenarios' | 'implementations'>,
+  domain: Pick<DomainData, 'derived' | 'scenarios' | 'implementations'> & Partial<Pick<DomainData, 'metrics'>>,
   run: Run,
   derivedId: string,
 ): ScenarioWinner[] {
@@ -826,14 +936,20 @@ export function scenarioWinners(
   const metric = (domain.derived ?? []).find((d) => d.id === derivedId)?.metric;
   if (!best || !metric) return [];
   const inRun = new Set(runImplementationIds(domain, run));
+  const withIndex = runImplementationIds(domain, run).filter((id) => isNum(run.derived?.[id]?.[derivedId]));
   const eligible = Object.values(run.derived ?? {}).filter((d) => isNum(d?.[derivedId])).length;
+  const better = domain.metrics?.[metric]?.better ?? 'neutral';
   const out: ScenarioWinner[] = [];
   for (const scenario of sortScenarios(domain.scenarios)) {
     const ref = best[scenario.id];
     if (!ref) continue;
     const winners = ref.by.filter((id) => inRun.has(id));
     const value = winners[0] ? metricValue(run, scenario.id, metric, winners[0]) : null;
-    if (value) out.push({ scenario, value, winners, eligible });
+    // Ties among the implementations that competed for the reference, by the same rule as every rank class.
+    const classes = runRankClasses(withIndex, run, scenario.id, metric, better);
+    const near = new Set(winners.flatMap((w) => classes.get(w)?.tied ?? []));
+    const tied = withIndex.filter((id) => near.has(id) && !winners.includes(id));
+    if (value) out.push({ scenario, value, winners, eligible, tied });
   }
   return out;
 }
@@ -1056,7 +1172,7 @@ export function resultsPrompt(project: Pick<Project, 'name' | 'site_url'>): stri
   if (!site) return null;
   return [
     `Read ${site}/llms.txt and answer from the ${project.name} results it links to: <your question>.`,
-    'Quote each number with its run, machine and caveats.',
+    'Quote each number with its run, machine, measured version, date and caveats.',
   ].join('\n');
 }
 

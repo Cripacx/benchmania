@@ -42,6 +42,7 @@ const contract = `index.json
                   implementations { <implId>: { image, check, manifest } },
                   results { <implId>: { <scenarioId>: { <metricId>: { m, lo, hi, min, max, n, cv } } } },
                   derived { <implId>: { <derivedMetricId>: number } },
+                  derived_per_pass { <implId>: { <indexId>: { m, lo, hi, min, max, n, cv } } },
                   withheld, best }
   default_run`;
 ---

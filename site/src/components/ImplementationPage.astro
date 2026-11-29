@@ -33,9 +33,13 @@ import {
   measuredScenarios,
   measuredVersions,
   metricOrFallback,
+  isClearRank,
   missingValue,
   rankMap,
+  rankNote,
+  rankText,
   runImplementationIds,
+  runRankClasses,
   runScope,
   scenarioKindLabel,
   scenarioParams,
@@ -82,6 +86,8 @@ const tiles =
         const of = ids.filter((id) => headlineValue(run, h, id)).length;
         const bestId = ids.find((id) => ranks.get(id) === 1);
         const best = bestId ? headlineValue(run, h, bestId) : null;
+        // The rank class says whether the place is established (the same rule as the Markdown; see rankClasses).
+        const cls = runRankClasses(ids, run, h.scenario ?? null, h.metric, metric.better).get(implId) ?? null;
         return {
           h,
           metric,
@@ -89,6 +95,8 @@ const tiles =
           flags: valueFlagNote(domain, run.flags, implId, h.scenario ?? null, h.metric),
           missing: missingValue(run, implId, h.scenario ?? null, h.metric),
           rank: ranks.get(implId) ?? null,
+          cls,
+          rankNote: cls && !isClearRank(cls) ? rankNote(cls, (i) => implLabel(implementation(domain, i, run))) : null,
           of,
           best,
           bestImpl: bestId && bestId !== implId ? implementation(domain, bestId, run) : null,
@@ -212,10 +220,10 @@ const details = manifestDetails(domain, implId, inRun ? run : undefined);
                           {formatNumber(t.value.m, t.metric.decimals ?? 0)}
                           {t.metric.unit !== 'index' && <span class="tile-unit">{t.metric.unit}</span>}
                         </span>
-                        <span class="tile-rank">
-                          {t.rank ? (
+                        <span class="tile-rank" title={t.rankNote ?? undefined}>
+                          {t.cls ? (
                             <>
-                              <strong>#{t.rank}</strong> of {t.of}
+                              <strong>#{rankText(t.cls)}</strong> of {t.of}
                             </>
                           ) : (
                             'not ranked'
@@ -232,9 +240,12 @@ const details = manifestDetails(domain, implId, inRun ? run : undefined);
                             </span>
                           </span>
                         )}
+                        {t.rankNote && <span class="tile-best">{t.rankNote}</span>}
                         <span class="tile-best">
                           {t.rank === 1
-                            ? 'Best in this run'
+                            ? isClearRank(t.cls, 1)
+                              ? 'Best in this run'
+                              : 'Best median in this run'
                             : t.best && t.bestImpl
                               ? `Best: ${formatNumber(t.best.m, t.metric.decimals ?? 0)} (${implLabel(t.bestImpl)})`
                               : ''}
@@ -299,7 +310,7 @@ const details = manifestDetails(domain, implId, inRun ? run : undefined);
                             <th scope="col" class="r">Median</th>
                             <th scope="col" class="r col-ci">95 % CI</th>
                             <th scope="col" class="r col-n">n</th>
-                            <th scope="col" class="r">Rank</th>
+                            <th scope="col" class="r" title="Rank class: 2–3 when the 95 % intervals leave both places open">Rank</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -320,7 +331,7 @@ const details = manifestDetails(domain, implId, inRun ? run : undefined);
                                 <th scope="col" class="r">Median</th>
                                 <th scope="col" class="r col-ci">95 % CI</th>
                                 <th scope="col" class="r col-n">n</th>
-                                <th scope="col" class="r">Rank</th>
+                                <th scope="col" class="r" title="Rank class: 2–3 when the 95 % intervals leave both places open">Rank</th>
                               </tr>
                             </thead>
                             {sec.extraGroups.map((g) => (

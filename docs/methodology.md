@@ -105,6 +105,66 @@ each other, so a broken implementation can neither earn a good index nor distort
   deviation) is marked in the summary.
 - Throughput varying more than 10 % between passes is flagged.
 
+## Ties and rank classes
+
+A rank such as "#1" invites a claim the data may not support. Every published table (the Markdown for agents and the
+website alike) therefore shows a **rank class** instead of a place, and says whom an implementation is **not
+separated from**.
+
+- **The criterion.** Two values are *not separated* when both have a 95 % interval and the intervals overlap, and
+  *separated* when both have one and they do not. With the default five passes each interval is exactly the range
+  of the five passes (see above), so two values are separated only when every pass of one is better than every pass
+  of the other. If the two implementations did not differ, so that all ten pass values were exchangeable, that
+  would happen with probability 2 / C(10, 5) ≈ 0.8 %. The criterion is therefore conservative: a separation is
+  strong evidence of a difference. An overlap is not evidence of equality: two medians can differ by more than
+  run-to-run noise and still overlap. The text says "not separated", never "equal". With more than five passes
+  the interval is narrower than the range and the 0.8 % figure no longer holds exactly. The criterion still reads
+  the same way and stays conservative, because overlapping 95 % intervals are a stricter condition than a 5 %
+  test.
+- **The class.** The rank class of an implementation runs from 1 plus the number of implementations separated from
+  it and better, to N minus the number separated from it and worse. "2–3" means that places 2 and 3 are both
+  compatible with this run, and only a class of one rank ("1") is an established place. The width of a class is
+  the number of implementations it is not separated from. Overlap is not transitive (A can overlap B and B overlap
+  C while A and C are separated), so implementations are not put into groups: each row names its own ties. Ranks
+  are computed over every implementation of the run, also when a view shows only some of them.
+- **Where it is shown.** In the Markdown, the `#` column is the class for the metric a table is ranked by, the
+  column next to that value lists whom it is not separated from ("all others" when that is everybody), and every
+  other ranked value carries its own class (`· #2–4`). On the website, the leaderboard shows the class (a medal only
+  for an established place), the explorer, the implementation pages and the highlight cards name the
+  implementations a leader is not separated from. Both use the same rule (`report.rank_classes` in Python and
+  `rankClasses` in `site/src/lib/model.ts`), and both are tested against the same cases in
+  `tests/fixtures/rank-classes.json`.
+- **Without an interval no tie is claimed.** A value without an interval (fewer than five passes in which it was
+  measured, or a derived value without one such as peak memory) is ranked by its median only. A pair in which
+  either value has no interval is ordered by the medians and never called a tie, and the text says that this
+  neither claims nor excludes one. Equal medians share a class, as they share a rank.
+- **The indices.** A throughput or efficiency index is a geometric mean of medians and has no interval of its own.
+  To decide which indices are separated, `publish` also computes each index *per pass*: in every pass in which an
+  implementation measured all scenarios of the index, its values of that pass are taken against this run's
+  reference (the values that count as 100). The per-pass indices are summarized like a measured metric
+  (`derived_per_pass` in the dataset), and the overlap of their 95 % intervals decides the index's rank class, with
+  the same argument as above. The reference is the same for everybody and cancels out of any comparison between
+  two implementations. The median of the per-pass indices is close to the published index but not the same
+  statistic, so its interval is never printed next to the index.
+- **Many comparisons.** With 15 implementations a table compares 105 pairs. If none of them differed, about one
+  separation in a table could still arise by chance at 0.8 % each. The class is a per-pair statement and not a
+  simultaneous confidence set for all ranks at once. Read a class that hangs on a single close separation with
+  that in mind.
+
+This is how the results are presented, not how they are measured: it changes no stored value and no methodology
+version.
+
+## Versions and dates
+
+Every result is a measurement of the exact versions the run built, on the dates it ran. Each run's Markdown names
+the measurement date (the UTC calendar days from the run's start to its end) and, for every implementation, the
+versions recorded in the bundle's manifest snapshot: the main version in the last column of every table, all of
+them in the list "Measured versions". They come from the run itself, never from today's manifests, so an older
+run never shows a version it did not measure; a run that recorded none says so. Dates are absolute, because the
+pages are static and an age such as "3 months ago" would go stale. `llms.txt` asks agents to quote the version and
+the date with every number, and to treat a number as a rough guide when the version a reader uses differs in its
+major or minor version, or is a release where a pre-release was measured.
+
 ## Quality controls
 
 | Check | Effect |

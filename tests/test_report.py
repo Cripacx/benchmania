@@ -71,12 +71,13 @@ def test_values_carry_unit_direction_interval_and_flags(repo):
     a, b, c = repo["ids"]
     text = read(repo["out"] / "backend.md")
     assert "Run `r1`: the default run of this domain" in text
-    assert "| # | Implementation | Throughput (req/s, higher is better) | Latency p99 (ms, lower is better)" in text
+    assert ("| # | Implementation | Throughput (req/s, higher is better) | Not separated from (by throughput) "
+            "| Latency p99 (ms, lower is better)") in text
     rows = [line for line in text.splitlines() if line.startswith("| ") and "`)" in line]
     db = [line for line in rows if re.search(r"\| \d[\d,]* \[", line)]
     assert [re.search(r"\(`([^`]+)`\)", line).group(1) for line in db] == [b, c, a]  # best first
-    assert re.search(rf"\| 1 \| [^|]+\(`{b}`\) \| 2,000 \[[\d,]+–[\d,]+\] \|", text)
-    assert re.search(rf"\| 3 \| [^|]+\(`{a}`\) \| 1,000 \[[\d,]+–[\d,]+\] \(!\) \|", text)  # the warning, on its value
+    assert re.search(rf"\| 1 \| [^|]+\(`{b}`\) \| 2,000 \[[\d,]+–[\d,]+\] \| none \| [\d.]+ \[[\d.–]+\] · #1 \|", text)
+    assert re.search(rf"\| 3 \| [^|]+\(`{a}`\) \| 1,000 \[[\d,]+–[\d,]+\] \(!\) \| none \|", text)  # the warning, on its value
     assert f"(`{a}`), Single query: 3 errors (0.10 % of requests) (pass 2)" in text
     # Six workloads are needed for the throughput index: it is withheld with the reason, never shown as zero.
     assert "no index" in text and "Throughput index: no index for" in text and "Throughput not measured in:" in text
@@ -167,3 +168,156 @@ def test_numbers_read_like_on_the_website():
     assert report.heading("Latency p99", metric) == "Latency p99 (ms, lower is better)"
     assert report.heading("Throughput index", {"unit": "index", "better": "higher"}) == "Throughput index (higher is better)"
     assert report.cell("a | b\nc") == "a \\| b c"
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Ties and rank classes
+# ---------------------------------------------------------------------------------------------------------------
+
+INDEX_SCENARIOS = ["json", "db", "queries", "updates", "list", "orders"]
+
+
+def bundle_of(domain, rps, passes=5, versions=None):
+    """A bundle in which each implementation has the throughput `rps[id]` in every workload of the throughput index,
+    times a per-pass factor (so five passes give an interval of width ±2 %)."""
+    factors = [1.0, 1.02, 0.98, 1.01, 0.99][:passes]
+    out = {"schema": "benchcore.result/v1", "id": "t1", "domain": domain.id, "created": "2026-11-30T22:00:00Z",
+           "finished": "2026-12-01T03:00:00Z", "methodology": "1", "machine": {"id": "m", "label": "Test box"},
+           "implementations": {i: {"check": "ok", **({"manifest": {"versions": versions[i]}} if versions and i in versions else {})}
+                               for i in rps},
+           "scenarios": {s: {} for s in INDEX_SCENARIOS}, "summary": {}, "quality": {"flags": []},
+           "options": {"implementations": "all", "scenarios": "all", "quick": False},
+           "passes": [{"index": p, "order": list(rps), "results": {
+               i: {"scenarios": {s: {"rps": v * f, "error_rate": 0.0, "cpu_us_per_req": 1e6 / (v * f),
+                                     "mem_pss_peak_mib": 50.0 * f} for s in INDEX_SCENARIOS}}
+               for i, v in rps.items()}} for p, f in enumerate(factors, 1)]}
+    finished = out["finished"]
+    return {**bundle.finish(out, "complete", domain), "finished": finished}  # finish() stamps the current time
+
+
+def dataset_of(domain, b):
+    entry = publish._run_entry(domain, b, set())
+    return {"schema": "benchcore.dataset/v1", "domain": domain.to_public(),
+            "metrics": {k: m.to_public() for k, m in domain.metrics.items()}, "derived": domain.data.get("derived", []),
+            "scenarios": [s.to_public() for s in domain.scenarios],
+            "implementations": [i.to_public() for i in domain.implementations], "machines": {}, "runs": [entry],
+            "default_run": entry["id"]}, entry
+
+
+def markdown_of(repo, b):
+    data, entry = dataset_of(repo["domain"], b)
+    return report.run_markdown(project.load(repo["root"]), data, entry, report.Links(project.load(repo["root"])))
+
+
+def row(text, iid, after):
+    """The table row of `iid` in the first table after the heading `after`."""
+    part = text.split(after, 1)[1]
+    return next(line for line in part.splitlines() if line.startswith("| ") and f"(`{iid}`)" in line)
+
+
+def test_rank_classes_match_the_cases_the_website_is_tested_against():
+    cases = json.loads((ROOT / "tests" / "fixtures" / "rank-classes.json").read_text(encoding="utf-8"))["cases"]
+    assert len(cases) >= 5
+    for case in cases:
+        got = report.rank_classes([(e["id"], e["value"]) for e in case["entries"]], case["better"])
+        assert got == case["expected"], case["name"]
+        assert {report.rank_text(c) for c in got.values()} <= {"1", "2", "3", "4", "1–2", "1–3", "2–3"}
+
+
+def test_tables_name_who_an_implementation_is_not_separated_from(repo):
+    a, b, c = repo["ids"]
+    text = markdown_of(repo, bundle_of(repo["domain"], {a: 1000, b: 1010, c: 2000}))
+    # a and b overlap (±2 %) in every scenario; c is separated from both.
+    assert re.search(rf"^\| 1 \| [^|]+\(`{c}`\) \| [\d,]+ \[[\d,–]+\] \| none \|", row(text, c, "### Single query"))
+    assert re.search(rf"^\| 2–3 \| [^|]+\(`{b}`\) \| [\d,]+ \[[\d,–]+\] \| `{a}` \|", row(text, b, "### Single query"))
+    assert re.search(rf"^\| 2–3 \| [^|]+\(`{a}`\) \| [\d,]+ \[[\d,–]+\] \| `{b}` \|", row(text, a, "### Single query"))
+    # The CPU column (lower is better) carries its own class: a and b overlap there as well.
+    assert re.search(r"\| [\d.,]+ \[[\d.,–]+\] · #2–3 \|", row(text, a, "### Single query"))
+    # The index is ranked by its per-pass indices: the same tie, and the explanation says how.
+    head = row(text, a, "## Headline")
+    assert head.startswith("| 2–3 |") and f"| `{b}` |" in head
+    assert "Its rank class compares the index computed per pass" in text
+    assert "Ranks are classes, not places." in text and "not transitive" in text
+
+
+def test_per_pass_indices_are_published_but_never_printed_as_the_interval_of_the_index(repo):
+    a, b, c = repo["ids"]
+    data, entry = dataset_of(repo["domain"], bundle_of(repo["domain"], {a: 1000, b: 1010, c: 2000}))
+    per_pass = entry["derived_per_pass"]
+    assert set(per_pass) == {a, b, c} and set(per_pass[c]) == {"throughput_index", "efficiency_index"}
+    assert per_pass[c]["throughput_index"]["n"] == 5 and per_pass[c]["throughput_index"]["lo"] is not None
+    assert per_pass[c]["throughput_index"]["lo"] <= entry["derived"][c]["throughput_index"] <= per_pass[c]["throughput_index"]["hi"]
+    head = row(markdown_of(repo, bundle_of(repo["domain"], {a: 1000, b: 1010, c: 2000})), c, "## Headline")
+    assert re.search(rf"\(`{c}`\) \| 100\.0 \| none \|", head)  # no [lo–hi] after the index
+
+
+def test_without_intervals_no_tie_is_claimed_and_that_is_said(repo):
+    a, b, c = repo["ids"]
+    text = markdown_of(repo, bundle_of(repo["domain"], {a: 1000, b: 1010, c: 2000}, passes=3))
+    assert "| Not separated from" not in text
+    assert "With 3 passes there is no interval" in text and "neither claim nor exclude a tie" in text
+    assert row(text, b, "### Single query").startswith("| 2 |")  # by the median, not a class
+
+
+def test_values_without_any_interval_in_a_ranked_column_are_named(repo):
+    a, b, c = repo["ids"]
+    text = markdown_of(repo, bundle_of(repo["domain"], {a: 1000, b: 1010, c: 2000}))
+    # The peak memory headline is the highest median over scenarios: it never has an interval.
+    assert "Memory has no interval: its ranks follow the medians only and claim no tie." in text
+    assert "has no interval: its ranks follow the medians only and claim no tie." in text
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Versions and dates
+# ---------------------------------------------------------------------------------------------------------------
+
+def test_tables_and_the_version_list_name_the_measured_version_and_date(repo):
+    a, b, c = repo["ids"]
+    versions = {a: {"language": "TypeScript", "runtime": "1.4.4", "framework": "built-in"},
+                b: {"language": "C# 14", "runtime": "10.0.15", "sdk": "10.0.404"}}
+    text = markdown_of(repo, bundle_of(repo["domain"], {a: 1000, b: 1010, c: 2000}, versions=versions))
+    assert "| Main version (measured 30 Nov – 1 Dec 2026) |" in text  # the head of every table
+    assert row(text, a, "### Single query").endswith("| Bun 1.4.4 |")
+    assert row(text, b, "## Headline").endswith("| .NET 10.0.15 |")
+    listed = text.split("## Measured versions", 1)[1]
+    assert row(listed, a, "|---") == f"| TypeScript · Bun (`{a}`) | 30 Nov – 1 Dec 2026 | Bun 1.4.4 |"
+    assert f"(`{b}`) | 30 Nov – 1 Dec 2026 | C# 14, .NET 10.0.15, sdk 10.0.404 |" in listed
+    # A run that recorded no versions says so; it never borrows today's manifest.
+    assert f"(`{c}`) | 30 Nov – 1 Dec 2026 | not recorded in this run |" in listed
+    assert row(text, c, "### Single query").endswith("| not recorded |")
+    assert "Quote the version and the date with every number" in text
+
+
+def test_every_manifest_reads_as_named_versions():
+    for d in manifest.load_all(ROOT).values():
+        for impl in d.implementations:
+            pub = impl.to_public()
+            entries = report.version_entries(pub, pub.get("versions"))
+            assert entries, impl.id
+            for e in entries:
+                assert any(ch.isdigit() for ch in e) and "None" not in e and "/" not in e, (impl.id, e)
+            assert report.main_version(pub, pub["versions"]) in entries, impl.id
+    rust = {"language": "Rust", "framework": "axum"}
+    assert report.version_entries(rust, {"language": "1.100.0", "framework": "0.8.9", "base_image": "gcr.io/x/cc-debian13"}) \
+        == ["Rust 1.100.0", "axum 0.8.9"]
+    assert report.main_version(rust, {"language": "1.100.0", "framework": "0.8.9"}) == "axum 0.8.9"
+    assert report.version_entries({"runtime": "Node.js 24"}, {"runtime": "24.11.0"}) == ["Node.js 24.11.0"]
+    assert report.main_version({"framework": "stdlib", "language": "Go"}, {"language": "1.27.4", "framework": "stdlib"}) == "Go 1.27.4"
+
+
+def test_dates_are_absolute():
+    assert report.dates_text("2026-11-18T02:30:18Z", "2026-11-18T07:36:53Z") == "18 Nov 2026"
+    assert report.dates_text("2026-11-17T23:23:11Z", "2026-11-18T01:39:13Z") == "17–18 Nov 2026"
+    assert report.dates_text("2026-11-30T22:00:00Z", "2026-12-01T03:00:00Z") == "30 Nov – 1 Dec 2026"
+    assert report.dates_text("2026-12-31T22:00:00Z", "2027-01-01T03:00:00Z") == "31 Dec 2026 – 1 Jan 2027"
+    assert report.dates_text("2026-11-18T02:30:18Z", None) == "18 Nov 2026"
+    assert report.dates_text(None) == report.DASH
+
+
+def test_llms_txt_tells_agents_to_quote_version_and_date_and_not_to_crown_a_tie(repo):
+    llms = read(repo["out"] / "llms.txt")
+    assert "Name the measured version and the measurement date with every number" in llms
+    assert "major or minor version" in llms and "rough guide" in llms
+    assert "Ranks are classes." in llms and "Never call an implementation the fastest" in llms
+    for path in [repo["out"] / "llms.txt", repo["out"] / "backend.md", *repo["out"].glob("*/runs/*.md")]:
+        assert not re.search(r"\b(ago|recently|yesterday|last (week|month|year))\b", read(path)), path.name

@@ -1,0 +1,85 @@
+{
+  "about": "Cases for the rank-class rule, read by tests/test_report.py (report.rank_classes) and site/tests/rankClasses.test.ts (rankClasses in site/src/lib/model.ts), so that the Markdown and the website never disagree about ties. A value is {m, lo, hi, n}; it has an interval for this purpose when n >= 5 and lo <= hi.",
+  "cases": [
+    {
+      "name": "overlap is not transitive: a overlaps b, b overlaps c, a and c are separated",
+      "better": "higher",
+      "entries": [
+        { "id": "a", "value": { "m": 10, "lo": 9.5, "hi": 10.5, "n": 5 } },
+        { "id": "b", "value": { "m": 9, "lo": 8.8, "hi": 9.6, "n": 5 } },
+        { "id": "c", "value": { "m": 8, "lo": 7.5, "hi": 8.9, "n": 5 } },
+        { "id": "d", "value": { "m": 5, "lo": 4, "hi": 6, "n": 5 } }
+      ],
+      "expected": {
+        "a": { "rank": 1, "lo": 1, "hi": 2, "tied": ["b"], "assessed": true },
+        "b": { "rank": 2, "lo": 1, "hi": 3, "tied": ["a", "c"], "assessed": true },
+        "c": { "rank": 3, "lo": 2, "hi": 3, "tied": ["b"], "assessed": true },
+        "d": { "rank": 4, "lo": 4, "hi": 4, "tied": [], "assessed": true }
+      }
+    },
+    {
+      "name": "lower is better; an interval of zero width is still an interval",
+      "better": "lower",
+      "entries": [
+        { "id": "a", "value": { "m": 1, "lo": 1, "hi": 1, "n": 5 } },
+        { "id": "b", "value": { "m": 1, "lo": 1, "hi": 1, "n": 5 } },
+        { "id": "c", "value": { "m": 2, "lo": 1.9, "hi": 2.1, "n": 6 } }
+      ],
+      "expected": {
+        "a": { "rank": 1, "lo": 1, "hi": 2, "tied": ["b"], "assessed": true },
+        "b": { "rank": 1, "lo": 1, "hi": 2, "tied": ["a"], "assessed": true },
+        "c": { "rank": 3, "lo": 3, "hi": 3, "tied": [], "assessed": true }
+      }
+    },
+    {
+      "name": "fewer than five passes: ranks follow the medians, no tie is claimed (equal medians share a class)",
+      "better": "higher",
+      "entries": [
+        { "id": "a", "value": { "m": 10, "lo": null, "hi": null, "n": 3 } },
+        { "id": "b", "value": { "m": 10, "lo": null, "hi": null, "n": 3 } },
+        { "id": "c", "value": { "m": 8, "lo": 7, "hi": 9, "n": 4 } }
+      ],
+      "expected": {
+        "a": { "rank": 1, "lo": 1, "hi": 2, "tied": [], "assessed": false },
+        "b": { "rank": 1, "lo": 1, "hi": 2, "tied": [], "assessed": false },
+        "c": { "rank": 3, "lo": 3, "hi": 3, "tied": [], "assessed": false }
+      }
+    },
+    {
+      "name": "a value without an interval is ordered by its median against the others and never tied",
+      "better": "higher",
+      "entries": [
+        { "id": "a", "value": { "m": 10, "lo": 9, "hi": 11, "n": 5 } },
+        { "id": "b", "value": { "m": 10.5, "lo": null, "hi": null, "n": 4 } },
+        { "id": "c", "value": { "m": 9.5, "lo": 9.4, "hi": 9.6, "n": 5 } }
+      ],
+      "expected": {
+        "a": { "rank": 2, "lo": 2, "hi": 3, "tied": ["c"], "assessed": true },
+        "b": { "rank": 1, "lo": 1, "hi": 1, "tied": [], "assessed": false },
+        "c": { "rank": 3, "lo": 2, "hi": 3, "tied": ["a"], "assessed": true }
+      }
+    },
+    {
+      "name": "missing values are not ranked; an interval with lo above hi is no interval",
+      "better": "lower",
+      "entries": [
+        { "id": "a", "value": { "m": 3, "lo": 2, "hi": 4, "n": 5 } },
+        { "id": "b", "value": null },
+        { "id": "c", "value": { "m": 3.5, "lo": 4, "hi": 3, "n": 5 } }
+      ],
+      "expected": {
+        "a": { "rank": 1, "lo": 1, "hi": 1, "tied": [], "assessed": true },
+        "c": { "rank": 2, "lo": 2, "hi": 2, "tied": [], "assessed": false }
+      }
+    },
+    {
+      "name": "a metric that is neither higher nor lower is better is not ranked",
+      "better": "neutral",
+      "entries": [
+        { "id": "a", "value": { "m": 1, "lo": 0.5, "hi": 1.5, "n": 5 } },
+        { "id": "b", "value": { "m": 2, "lo": 1.5, "hi": 2.5, "n": 5 } }
+      ],
+      "expected": {}
+    }
+  ]
+}

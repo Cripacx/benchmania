@@ -3,7 +3,7 @@
  * serialized into the HTML of every page that hydrates an island.
  */
 import { implementation, runImplementationIds } from './model';
-import type { DomainData, Implementation, Metric, Run, Scenario, Stat } from './types';
+import type { DomainData, Implementation, Metric, PerPassIntervals, Run, Scenario, Stat } from './types';
 
 export interface ImplLite {
   id: string;
@@ -22,6 +22,8 @@ export interface RunSlice {
   derived: Record<string, Record<string, number>>;
   /** implementation → derived metric → why the value was withheld */
   withheld: Record<string, Record<string, string>>;
+  /** implementation → index → the interval of its per-pass indices that decides ties (see Run.derived_per_pass) */
+  derived_per_pass?: PerPassIntervals;
 }
 
 export interface RunOption {
@@ -51,7 +53,16 @@ export function runImpls(domain: DomainData, run: Run): ImplLite[] {
 
 /** Results and derived values only, without manifests and metadata. */
 export function runSlice(run: Run): RunSlice {
-  return { id: run.id, passes: run.passes, results: run.results ?? {}, derived: run.derived ?? {}, withheld: run.withheld ?? {} };
+  const slice: RunSlice = { id: run.id, passes: run.passes, results: run.results ?? {}, derived: run.derived ?? {}, withheld: run.withheld ?? {} };
+  const perPass = Object.entries(run.derived_per_pass ?? {});
+  if (perPass.length)
+    slice.derived_per_pass = Object.fromEntries(
+      perPass.map(([impl, values]) => [
+        impl,
+        Object.fromEntries(Object.entries(values ?? {}).map(([mid, v]) => [mid, { lo: v.lo, hi: v.hi, n: v.n }])),
+      ]),
+    );
+  return slice;
 }
 
 /** Registry without empty descriptions, to keep props lean. */
@@ -81,6 +92,7 @@ export function scenarioLite(s: Scenario): Scenario {
  *            [impl, scenario, metric, m, lo, hi, n, cv]             when min === lo and max === hi
  *            (the interval often spans exactly the observed range, so this halves the payload losslessly)
  *   derived: [impl, metric, value]
+ *   perPass: [impl, metric, lo, hi, n]   (the interval that decides ties between indices)
  */
 export interface PackedRun {
   id: string;
@@ -90,6 +102,7 @@ export interface PackedRun {
   metrics: string[];
   stats: Array<Array<number | null>>;
   derived: number[][];
+  perPass?: Array<Array<number | null>>;
   withheld: Record<string, Record<string, string>>;
 }
 
@@ -115,7 +128,12 @@ export function packRun(run: RunSlice): PackedRun {
   for (const [impl, values] of Object.entries(run.derived ?? {}))
     for (const [mid, v] of Object.entries(values ?? {}))
       if (typeof v === 'number' && Number.isFinite(v)) derived.push([idx(impls, impl), idx(metrics, mid), v]);
-  return { id: run.id, passes: run.passes, impls, scenarios, metrics, stats, derived, withheld: run.withheld ?? {} };
+  const perPass: Array<Array<number | null>> = [];
+  for (const [impl, values] of Object.entries(run.derived_per_pass ?? {}))
+    for (const [mid, v] of Object.entries(values ?? {})) perPass.push([idx(impls, impl), idx(metrics, mid), v.lo, v.hi, v.n]);
+  const packed: PackedRun = { id: run.id, passes: run.passes, impls, scenarios, metrics, stats, derived, withheld: run.withheld ?? {} };
+  if (perPass.length) packed.perPass = perPass;
+  return packed;
 }
 
 export function unpackRun(p: PackedRun): RunSlice {
@@ -133,7 +151,14 @@ export function unpackRun(p: PackedRun): RunSlice {
     const [i, k, v] = row as [number, number, number];
     (derived[p.impls[i] as string] ??= {})[p.metrics[k] as string] = v;
   }
-  return { id: p.id, passes: p.passes, results, derived, withheld: p.withheld ?? {} };
+  const perPass: PerPassIntervals = {};
+  for (const row of p.perPass ?? []) {
+    const [i, k, lo, hi, n] = row as [number, number, number | null, number | null, number];
+    (perPass[p.impls[i] as string] ??= {})[p.metrics[k] as string] = { lo, hi, n };
+  }
+  const slice: RunSlice = { id: p.id, passes: p.passes, results, derived, withheld: p.withheld ?? {} };
+  if (p.perPass?.length) slice.derived_per_pass = perPass;
+  return slice;
 }
 
 /** Serializes island props as one JSON string with the run packed (see PackedRun). */

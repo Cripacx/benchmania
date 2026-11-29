@@ -42,12 +42,13 @@ review, and [Submitting results](docs/guides/submitting-results.md) has the deta
 The results are also published as Markdown, written for AI agents. <https://benchmania.cleson.dev/llms.txt> says
 where each domain's results are and how to read and quote them; `/<domain>.md` holds the default run of a domain
 (for example [backend.md](https://benchmania.cleson.dev/backend.md)) and `/<domain>/runs/<run>.md` every run. Each
-value comes with its unit, direction, 95 % interval and quality notes, next to the caveats that apply. To ask an
-agent, paste:
+value comes with its unit, direction, 95 % interval and quality notes, next to the caveats that apply. Ranks are
+given as classes ("2–3" when the 95 % intervals do not separate two implementations) with the implementations a
+value is not separated from, and every table names the measured version and date. To ask an agent, paste:
 
 ```text
 Read https://benchmania.cleson.dev/llms.txt and answer from the Benchmania results it links to: <your question>.
-Quote each number with its run, machine and caveats.
+Quote each number with its run, machine, measured version, date and caveats.
 ```
 
 In a checkout or after installing, `benchmania results <domain>` prints the same text (`--run`, `--impl` and
