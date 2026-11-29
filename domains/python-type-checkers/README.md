@@ -291,11 +291,12 @@ consistent.
   what an editor uses, and the other kind of incremental checking. A measurement would open the project, send a
   `didChange` for the same one-line change and time the `publishDiagnostics` of the changed file and its
   dependents; it needs a small LSP client in the timer and its own design for when a result is complete.
-- **Saving by rename.** Some editors save by writing a temporary file and renaming it over the original.
-  Pyrefly 1.5.0's watch mode loads such a temporary file in a watched directory as a module and keeps reporting
-  it ("Failed to load") after it is gone, so its result after the change and after the revert is wrong; with an
-  in-place write it is right. Observed while the timer was built (that is why it writes in place); not part of
-  any gate rule.
+- **Saving by rename.** Some editors save by writing a temporary file and renaming it over the original. In
+  the one variant tried (a temporary file named `.<name>.<random>.bench-tmp` next to the source, then
+  `os.replace`), Pyrefly 1.5.0's watch mode loaded the temporary file as a module and kept reporting it ("Failed
+  to load") after it was gone, so its results after the change and after the revert were wrong; with an in-place
+  write they are right. Other naming schemes and other tools were not tried this way. Observed while the timer
+  was built (that is why it writes in place); not part of any gate rule.
 - **Opt-in parallelism**: `mypy --num-workers`, `pyright --threads` and `basedpyright --threads`. They are not
   the default, and this domain measures defaults; they would be implementations of their own (`pyright-threads`),
   so that their numbers are never mistaken for the default's.
