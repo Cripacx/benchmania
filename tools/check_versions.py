@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import tomllib
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -77,7 +78,8 @@ def pins(root=ROOT):
 
 def fetch_json(url):
     headers = {"Accept": "application/json", "User-Agent": "benchmania-version-check"}
-    if "api.github.com" in url and os.environ.get("GITHUB_TOKEN"):
+    # The token goes to the GitHub API host only, never to a URL that merely contains its name.
+    if urllib.parse.urlsplit(url).hostname == "api.github.com" and os.environ.get("GITHUB_TOKEN"):
         headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
     with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as r:
         return json.load(r)

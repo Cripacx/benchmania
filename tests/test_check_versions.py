@@ -49,3 +49,28 @@ def test_report_lists_newer_releases_and_what_could_not_be_checked():
     assert "| pypi | `fastapi` | 0.163.2 | — | 0.165.0 | `b` |" in text
     assert "| docker | `library/golang` | 1.27.4-trixie | 1.27.5-trixie | 1.28.0-trixie | `c` |" in text
     assert "Not checked:" in text and "`express` (d): OSError: offline" in text
+
+
+def test_sends_the_github_token_to_the_github_api_only(monkeypatch):
+    sent = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return b"{}"
+
+    def urlopen(request, timeout):
+        sent.append((request.full_url, request.get_header("Authorization")))
+        return Response()
+
+    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    monkeypatch.setattr(cv.urllib.request, "urlopen", urlopen)
+    cv.fetch_json("https://api.github.com/repos/a/b/releases/latest")
+    cv.fetch_json("https://evil.example/api.github.com/x")
+    cv.fetch_json("https://api.github.com.evil.example/x")
+    assert sent[0][1] == "Bearer secret" and sent[1][1] is None and sent[2][1] is None
