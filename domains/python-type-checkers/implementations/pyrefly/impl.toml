@@ -30,7 +30,7 @@ args = ["--threads", "1"]
 [checker.recheck]
 mechanism = "watch"
 command = ["pyrefly", "check", "--watch", "--output-format", "min-text", "{paths}"]
-done = '^\s*INFO \d+ errors?\b'
+done = '^\s*INFO [\d,]+ errors?\b'  # pyrefly writes 1,872
 note = "pyrefly check --watch (experimental) prints the complete result after every change, ending with its INFO summary line"
 
 [build]

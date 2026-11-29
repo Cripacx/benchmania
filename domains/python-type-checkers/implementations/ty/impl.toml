@@ -30,7 +30,7 @@ env = { TY_MAX_PARALLELISM = "1" }
 [checker.recheck]
 mechanism = "watch"
 command = ["ty", "check", "--watch", "--output-format", "concise", "{paths}"]
-done = '^(?:Found \d+ diagnostics?|All checks passed!)\s*$'
+done = '^(?:Found [\d,]+ diagnostics?|All checks passed!)\s*$'
 note = "ty check --watch re-checks the files related to the changed one and prints the complete result, ending with its summary line"
 
 [build]

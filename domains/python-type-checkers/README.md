@@ -215,6 +215,19 @@ parameter default that does not match its annotation); the local change leaves e
 wide one changes the signature of a function in a widely imported module (compatibly: every existing call
 stays valid), which a tool that tracks dependencies has to propagate to its importers.
 
+**What the gate found** (with the versions above, while the domain was built, on a machine with rootless Docker; not a
+rule of the gate, and to be confirmed by every run):
+
+- All eight tools pass every cold step on all three workloads, and every tool reports all fifteen seeds on the
+  expected line.
+- dmypy fails both re-check gates of httpx: after the change it reports the new error but no longer reports
+  `httpx/_content.py:127: error: Unused "type: ignore" comment [unused-ignore]`, which mypy and a fresh
+  `dmypy run` report on the unchanged project (mypy with its cache keeps it). Those two scenarios are therefore
+  not measured for dmypy, with that finding as the reason, and dmypy gets no re-check index. Its other
+  scenarios are measured.
+- The watch modes of Pyright, basedpyright, ty and Pyrefly report exactly the change and its revert on all
+  three workloads.
+
 **What passing is evidence of.** On these three projects, in both CPU modes, the tool runs to completion, exits
 as documented, reports fifteen errors that it can only find by resolving imports, the project's environment and
 types across modules, reports nothing else that it would not report on the unchanged project, and, with its

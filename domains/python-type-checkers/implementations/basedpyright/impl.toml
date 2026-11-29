@@ -29,7 +29,7 @@ note = "single-threaded by default: the same command"
 [checker.recheck]
 mechanism = "watch"
 command = ["basedpyright", "--watch", "{paths}"]
-done = '^\d+ errors?, \d+ warnings?, \d+ notes?\s*$'
+done = '^[\d,]+ errors?, [\d,]+ warnings?, [\d,]+ notes?\s*$'
 note = "basedpyright --watch prints the complete result after every change, ending with its summary line"
 
 [build]

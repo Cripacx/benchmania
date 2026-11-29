@@ -194,7 +194,8 @@ def test_the_watch_markers_match_the_summary_lines_the_tools_print(domain):
     lines = {"pyright": ["15 errors, 0 warnings, 0 informations ", "1 error, 1 warning, 0 informations"],
              "basedpyright": ["71 errors, 736 warnings, 0 notes", "0 errors, 0 warnings, 0 notes "],
              "ty": ["Found 32 diagnostics", "Found 1 diagnostic", "All checks passed!"],
-             "pyrefly": [" INFO 14 errors (10 warnings, 12 suppressed)", " INFO 0 errors", " INFO 1 error"]}
+             "pyrefly": [" INFO 14 errors (10 warnings, 12 suppressed)", " INFO 0 errors", " INFO 1 error",
+                         " INFO 1,872 errors (55 warnings, 342 suppressed)"]}  # pip: with a thousands separator
     for iid, examples in lines.items():
         done = re.compile(domain.implementation(iid).data["checker"]["recheck"]["done"], re.M)
         for line in examples:
